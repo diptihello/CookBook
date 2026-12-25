@@ -31,6 +31,7 @@ class SessionStore:
 class NavResult:
     kind: str  # "preconditions" | "ingredients" | "step" | "end" | "no_recipe" | "out_of_range"
     text: str | None
+    auto_next: bool = False  # the screen may move on by itself (never while cooking)
 
 
 def _preconditions_text(recipe: Recipe) -> str:
@@ -55,13 +56,16 @@ def _ingredients_text(recipe: Recipe, part: int = 0) -> str:
     part = min(max(part, 0), len(parts) - 1)
     body = "; ".join(parts[part]) + "."
     if len(parts) == 1:
-        return "You will need: " + body
-    if part == 0:
-        return f"You will need, part 1 of {len(parts)}: {body} Say next for more."
-    label = f"Ingredients, part {part + 1} of {len(parts)}"
-    if part == len(parts) - 1:
-        return f"{label}: {body} That is everything you need."
-    return f"{label}: {body} Say next for more."
+        text = "You will need: " + body
+    elif part == 0:
+        text = f"You will need, part 1 of {len(parts)}: {body}"
+    else:
+        text = f"Ingredients, part {part + 1} of {len(parts)}: {body}"
+    if part < len(parts) - 1:
+        return text
+    if len(parts) > 1:
+        text += " That is everything you need."
+    return text + " Say next when you are ready to cook."
 
 
 def _step_text(recipe: Recipe, number: int) -> str:
@@ -70,9 +74,10 @@ def _step_text(recipe: Recipe, number: int) -> str:
 
 def _render(session: Session, recipe: Recipe) -> NavResult:
     if session.stage == "preconditions":
-        return NavResult("preconditions", _preconditions_text(recipe))
+        return NavResult("preconditions", _preconditions_text(recipe), auto_next=True)
     if session.stage == "ingredients":
-        return NavResult("ingredients", _ingredients_text(recipe, session.part))
+        more = session.part + 1 < len(_ingredient_parts(recipe))
+        return NavResult("ingredients", _ingredients_text(recipe, session.part), auto_next=more)
     return NavResult("step", _step_text(recipe, session.step))
 
 

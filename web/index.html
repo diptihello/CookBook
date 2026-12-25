@@ -45,6 +45,7 @@
 <main id="log" aria-live="polite"></main>
 <button type="button" class="primary" id="mic">Tap to talk</button>
 <div class="quick">
+  <button type="button" class="primary" id="pause" hidden>Pause</button>
   <button type="button" data-say="next">Next</button>
   <button type="button" data-say="repeat">Repeat</button>
   <button type="button" data-say="previous">Previous</button>
@@ -81,20 +82,104 @@
     status.textContent = data.recipe + " \u00b7 " + part;
   }
 
+  // ---- Playing the parts one after another ----
+  // Preparation and ingredients move on by themselves; the server says when (auto_next).
+  const GAP_MS = 2000;
+  const pause = document.getElementById("pause");
+  const player = new Audio();
+  const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+  let turn = 0;          // goes up when the cook does something, so older replies no longer play on
+  let autoplay = false;  // more parts are due
+  let paused = false;
+  let speaking = false;  // a reply is part-way through being read
+  let waiting = false;   // an automatic "next" is on its way
+  let timer = null;
+
+  function unlockAudio() {
+    // Phones only allow sound that was started by a tap, so start a silent clip on the tap.
+    try { player.onended = null; player.src = SILENCE; player.play().catch(() => {}); } catch (e) {}
+  }
+
+  function stopAutoplay() {
+    turn += 1;
+    clearTimeout(timer);
+    autoplay = paused = speaking = waiting = false;
+    player.onended = null;
+    player.pause();
+    pause.hidden = true;
+  }
+
+  function scheduleNext(delay) {
+    clearTimeout(timer);
+    if (autoplay && !paused) { timer = setTimeout(autoNext, delay); }
+  }
+
+  // Read the reply aloud if there is audio, then move on if the server says there is more.
+  function present(data) {
+    add(data.reply_text, data.known ? "" : "unknown");
+    showStatus(data);
+    autoplay = !!data.auto_next;
+    pause.hidden = !autoplay;
+    const readingTime = Math.max(3000, data.reply_text.length * 70);  // used when there is no sound
+    speaking = false;
+    if (!data.audio_b64) { scheduleNext(readingTime); return; }
+    speaking = true;
+    player.onended = () => { speaking = false; scheduleNext(GAP_MS); };
+    player.src = "data:" + data.audio_mime + ";base64," + data.audio_b64;
+    if (!paused) {
+      player.play().catch(() => { speaking = false; scheduleNext(readingTime); });
+    }
+  }
+
+  async function chat(text) {
+    const response = await fetch("/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session_id: sessionId, text: text, speak: true }),
+    });
+    if (!response.ok) { throw new Error("Server error " + response.status); }
+    return response.json();
+  }
+
+  async function autoNext() {
+    const mine = turn;
+    waiting = true;
+    try {
+      const data = await chat("next");
+      if (mine !== turn) { return; }
+      waiting = false;
+      present(data);
+    } catch (error) {
+      if (mine !== turn) { return; }
+      stopAutoplay();
+      add("Sorry, something went wrong. Say next to carry on.", "unknown");
+    }
+  }
+
+  pause.addEventListener("click", () => {
+    paused = !paused;
+    pause.textContent = paused ? "Resume" : "Pause";
+    if (paused) {
+      clearTimeout(timer);
+      player.pause();
+    } else if (speaking) {
+      player.play().catch(() => { speaking = false; scheduleNext(GAP_MS); });
+    } else if (!waiting) {
+      scheduleNext(0);
+    }
+  });
+
   async function say(text) {
     if (!text.trim()) { return; }
+    stopAutoplay();
+    pause.textContent = "Pause";
+    unlockAudio();
+    const mine = turn;
     add(text, "me");
     send.disabled = true;
     try {
-      const response = await fetch("/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ session_id: sessionId, text: text }),
-      });
-      if (!response.ok) { throw new Error("Server error " + response.status); }
-      const data = await response.json();
-      add(data.reply_text, data.known ? "" : "unknown");
-      showStatus(data);
+      const data = await chat(text);
+      if (mine === turn) { present(data); }
     } catch (error) {
       add("Sorry, something went wrong. Please try again.", "unknown");
     } finally {
@@ -116,13 +201,6 @@
   // ---- Voice: tap to talk, tap again to send ----
   const mic = document.getElementById("mic");
   let recorder = null, chunks = [];
-  const player = new Audio();
-  const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
-  function unlockAudio() {
-    // Phones only allow sound that was started by a tap, so start a silent clip on the tap.
-    try { player.src = SILENCE; player.play().catch(() => {}); } catch (e) {}
-  }
-
   // Keep the screen on while cooking, when the phone allows it.
   let wakeLock = null;
   async function keepAwake() {
@@ -137,7 +215,8 @@
   }
 
   async function startRecording() {
-    player.pause();
+    stopAutoplay();
+    pause.textContent = "Pause";
     unlockAudio();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -168,12 +247,7 @@
       if (!response.ok) { throw new Error("Server error " + response.status); }
       const data = await response.json();
       if (data.transcript) { add(data.transcript, "me"); }
-      add(data.reply_text, data.known ? "" : "unknown");
-      showStatus(data);
-      if (data.audio_b64) {
-        player.src = "data:" + data.audio_mime + ";base64," + data.audio_b64;
-        player.play().catch(() => {});
-      }
+      present(data);
     } catch (error) {
       add("Sorry, something went wrong. Please try again.", "unknown");
     } finally {

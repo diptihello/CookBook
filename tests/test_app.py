@@ -110,3 +110,25 @@ def test_voice_server_is_started_and_stopped_with_the_app(store):
     with TestClient(create_app(Assistant(store, ScriptedLLM()), voice=Lifecycle())):
         assert events == ["start"]
     assert events == ["start", "stop"]
+
+
+def test_chat_reads_the_reply_aloud_when_asked(store):
+    import base64
+    voice = FakeVoice()
+    body = _voice_client(store, voice).post(
+        "/chat", json={"session_id": "s", "text": "dal tadka", "speak": True}).json()
+    assert body["auto_next"] is True
+    assert base64.b64decode(body["audio_b64"]) == b"RIFFaudio" and body["audio_mime"] == "audio/wav"
+    assert voice.spoken == [body["reply_text"]]
+
+
+def test_chat_stays_silent_unless_asked(store):
+    voice = FakeVoice()
+    body = _voice_client(store, voice).post("/chat", json={"session_id": "s", "text": "dal tadka"}).json()
+    assert body["audio_b64"] is None and voice.spoken == []
+
+
+def test_chat_still_replies_in_text_when_speech_fails_or_is_missing(store):
+    for client in (_voice_client(store, FakeVoice(fail_speak=True)), _client(store)):
+        body = client.post("/chat", json={"session_id": "s", "text": "dal tadka", "speak": True}).json()
+        assert body["recipe"] == "Dal Tadka" and body["audio_b64"] is None

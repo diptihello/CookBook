@@ -110,7 +110,7 @@ def test_long_ingredient_list_is_read_four_at_a_time_then_steps():
     navigate(s, rec, "start")
     first = navigate(s, rec, "next")
     assert first.kind == "ingredients" and first.text.startswith("You will need, part 1 of 3:")
-    assert "ingredient 4" in first.text and "ingredient 5" not in first.text and "Say next for more" in first.text
+    assert "ingredient 4" in first.text and "ingredient 5" not in first.text and "Say next" not in first.text
     second = navigate(s, rec, "next")
     assert "part 2 of 3" in second.text and "ingredient 5" in second.text and "ingredient 8" in second.text
     third = navigate(s, rec, "next")
@@ -153,3 +153,30 @@ def test_starting_again_resets_to_the_first_part():
     navigate(s, rec, "next")
     navigate(s, rec, "start")
     assert "part 1 of 3" in navigate(s, rec, "next").text
+
+
+def _bare_recipe(count=9):
+    return Recipe(id="long", title="Long", source_url="u", preconditions=[],
+                  ingredients=[f"ingredient {i}" for i in range(1, count + 1)], steps=["Cook."])
+
+
+def test_preparation_and_ingredient_parts_continue_on_their_own_until_the_last_part():
+    s, rec = Session(), _bare_recipe()
+    flags = [navigate(s, rec, "start").auto_next]
+    flags += [navigate(s, rec, "next").auto_next for _ in range(3)]
+    assert flags == [True, True, True, False]
+
+
+def test_cooking_steps_never_continue_on_their_own():
+    s, rec = _started()
+    s.stage, s.step = "steps", 1
+    for action in ("repeat", "next", "previous", "goto:2"):
+        assert navigate(s, rec, action).auto_next is False
+    s.step = 3
+    assert navigate(s, rec, "next").auto_next is False  # end of the recipe
+
+
+def test_last_ingredient_part_says_how_to_start_cooking():
+    s, rec = _started()
+    text = navigate(s, rec, "next").text
+    assert text.endswith("Say next when you are ready to cook.")

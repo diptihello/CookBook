@@ -23,6 +23,7 @@ class Reply:
     recipe: str | None = None  # current dish title, for the screen
     stage: str | None = None
     step: int = 0
+    auto_next: bool = False
 
 
 class Assistant:
@@ -64,7 +65,8 @@ class Assistant:
             recipe = self.store.get_recipe(session.recipe_id) if session.recipe_id else None
             result = navigate(session, recipe, intent.action)
             known = result.kind != "no_recipe"
-            return Reply(result.text, known=known, kind="navigate", **self._where(session_id))
+            return Reply(result.text, known=known, kind="navigate", auto_next=result.auto_next,
+                         **self._where(session_id))
 
         if intent.kind == "find_recipe":
             candidates = find_recipe_candidates(self.store, text, verifier=self.light_llm)
@@ -103,7 +105,8 @@ class Assistant:
         recipe = self.store.get_recipe(recipe_id)
         result = navigate(session, recipe, "start")
         intro = f"Let's make {self._name(recipe)}. " if recipe else ""
-        return Reply(intro + (result.text or ""), kind="navigate", **self._where(session_id))
+        return Reply(intro + (result.text or ""), kind="navigate", auto_next=result.auto_next,
+                     **self._where(session_id))
 
     def _where(self, session_id: str) -> dict:
         session = self.sessions.get(session_id)

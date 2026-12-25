@@ -24,6 +24,7 @@ class ChatRequest(BaseModel):
     session_id: str
     text: str = ""
     lang: str = "en"
+    speak: bool = False  # also send the reply as audio
 
 
 class ChatResponse(BaseModel):
@@ -33,12 +34,13 @@ class ChatResponse(BaseModel):
     recipe: str | None = None
     stage: str | None = None
     step: int = 0
+    auto_next: bool = False
+    audio_b64: str | None = None
+    audio_mime: str = "audio/wav"
 
 
 class AskResponse(ChatResponse):
     transcript: str = ""
-    audio_b64: str | None = None
-    audio_mime: str = "audio/wav"
 
 
 _AUDIO_EXTENSIONS = {"audio/webm": ".webm", "video/webm": ".webm", "audio/mp4": ".mp4", "audio/m4a": ".m4a",
@@ -156,6 +158,14 @@ def create_app(assistant: Assistant, voice: Voice | None = None, access_code: st
     def capabilities() -> dict:
         return {"voice": voice is not None}
 
+    async def _spoken(text: str, lang: str) -> str | None:
+        if voice is None:
+            return None
+        try:
+            return base64.b64encode(await voice.speak(text, lang)).decode("ascii")
+        except VoiceError:
+            return None  # the text reply still shows on screen
+
     @app.post("/ask", response_model=AskResponse)
     async def ask(request: Request, session_id: str, lang: str = "en") -> AskResponse:
         """Voice turn: the request body is the recorded audio, the reply has text and audio."""
@@ -169,19 +179,17 @@ def create_app(assistant: Assistant, voice: Voice | None = None, access_code: st
             except VoiceError:
                 return AskResponse(reply_text=VOICE_TROUBLE, known=False, kind="error")
         reply = await run_in_threadpool(assistant.handle, session_id, transcript, lang)
-        audio_b64 = None
-        try:
-            audio_b64 = base64.b64encode(await voice.speak(reply.text, lang)).decode("ascii")
-        except VoiceError:
-            pass  # the text reply still shows on screen
         return AskResponse(reply_text=reply.text, known=reply.known, kind=reply.kind, recipe=reply.recipe,
-                           stage=reply.stage, step=reply.step, transcript=transcript, audio_b64=audio_b64)
+                           stage=reply.stage, step=reply.step, auto_next=reply.auto_next,
+                           transcript=transcript, audio_b64=await _spoken(reply.text, lang))
 
     @app.post("/chat", response_model=ChatResponse)
-    def chat(request: ChatRequest) -> ChatResponse:
-        reply = assistant.handle(request.session_id, request.text, request.lang)
+    async def chat(request: ChatRequest) -> ChatResponse:
+        reply = await run_in_threadpool(assistant.handle, request.session_id, request.text, request.lang)
+        audio_b64 = await _spoken(reply.text, request.lang) if request.speak else None
         return ChatResponse(reply_text=reply.text, known=reply.known, kind=reply.kind,
-                            recipe=reply.recipe, stage=reply.stage, step=reply.step)
+                            recipe=reply.recipe, stage=reply.stage, step=reply.step,
+                            auto_next=reply.auto_next, audio_b64=audio_b64)
 
     @app.get("/")
     def index() -> FileResponse:

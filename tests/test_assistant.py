@@ -156,3 +156,11 @@ def test_loose_dish_request_misread_as_question_still_offers_recipes(store):
 def test_naming_a_dish_starts_it_even_if_model_says_question(store):
     r = Assistant(store, ScriptedLLM(classify="QUESTION")).handle("s", "how do I make gajar halwa")
     assert r.kind == "navigate" and r.recipe == "Gajar Halwa"
+
+
+def test_only_recipe_parts_continue_on_their_own(store):
+    a = Assistant(store, ScriptedLLM(classify="FIND"))
+    assert a.handle("s", "dal tadka").auto_next is True
+    assert a.handle("s", "").auto_next is False  # did not catch that
+    assert a.handle("s", "next").auto_next is False  # the only ingredient part: wait before cooking
+    assert a.handle("s", "next").auto_next is False  # step 1
