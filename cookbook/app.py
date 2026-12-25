@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import os
+from urllib.parse import parse_qs
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -49,7 +50,36 @@ def _audio_filename(content_type: str | None) -> str:
     return "audio" + _AUDIO_EXTENSIONS.get(kind, ".webm")
 
 
-def create_app(assistant: Assistant, voice: Voice | None = None, access_code: str | None = None) -> FastAPI:
+LOGIN_BODY_LIMIT = 4096
+
+
+async def _read_small_body(request: Request, limit: int) -> bytes | None:
+    """The request body, or None if it is bigger than `limit` (also when no length is declared)."""
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > limit:
+        return None
+    data = b""
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > limit:
+            return None
+    return data
+
+
+def resolve_access_code(environ=None) -> str | None:
+    """The access code from the environment. With REQUIRE_ACCESS_CODE=1 (set by run_phone.bat) a
+    missing or weak code stops the app from starting, instead of silently running open."""
+    env = os.environ if environ is None else environ
+    code = (env.get("APP_ACCESS_CODE") or "").strip() or None
+    if env.get("REQUIRE_ACCESS_CODE") == "1" and (code is None or len(code) < auth.MIN_CODE_LENGTH):
+        raise RuntimeError(f"APP_ACCESS_CODE must be set to at least {auth.MIN_CODE_LENGTH} characters in .env "
+                           "before the app is shared. Refusing to start without it.")
+    return code
+
+
+def create_app(assistant: Assistant, voice: Voice | None = None, access_code: str | None = None,
+               limiter: auth.FailureLimiter | None = None,
+               global_limiter: auth.FailureLimiter | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         if voice is not None and hasattr(voice, "__aenter__"):
@@ -59,12 +89,21 @@ def create_app(assistant: Assistant, voice: Voice | None = None, access_code: st
             yield
 
     app = FastAPI(title="My CookBook", lifespan=lifespan)
-    limiter = auth.FailureLimiter()
+    # Per-address limit, plus one limit across everybody: an address can be faked through a tunnel.
+    limiter = limiter or auth.FailureLimiter()
+    global_limiter = global_limiter or auth.FailureLimiter(max_failures=auth.GLOBAL_MAX_FAILURES)
+
+    @app.middleware("http")
+    async def reject_malformed_host(request: Request, call_next):
+        # request.url is rebuilt from the Host header, so a crafted one must never get further.
+        if any(ch in request.headers.get("host", "") for ch in "/?#@\\ "):
+            return JSONResponse({"detail": "Bad Host header"}, status_code=400)
+        return await call_next(request)
 
     if access_code:
         @app.middleware("http")
         async def require_access_code(request: Request, call_next):
-            path = request.url.path
+            path = request.scope["path"]  # the path the router will use, not one rebuilt from Host
             if path in auth.PUBLIC_PATHS or auth.is_authorised(access_code, request.cookies.get(auth.COOKIE_NAME)):
                 return await call_next(request)
             if request.method == "GET" and path in ("/", "/sw.js"):
@@ -81,14 +120,19 @@ def create_app(assistant: Assistant, voice: Voice | None = None, access_code: st
 
     @app.post("/login")
     async def login(request: Request):
-        who = request.client.host if request.client else "unknown"
         if not access_code:
             return RedirectResponse("/", status_code=303)
-        if limiter.blocked(who):
+        who = request.client.host if request.client else "unknown"
+        body = await _read_small_body(request, LOGIN_BODY_LIMIT)
+        if body is None:
+            return _login_page("That request was too large.", 413)
+        attempt = parse_qs(body.decode("utf-8", "replace")).get("code", [""])[0]
+        # No await from here to the end of the checks, so parallel guesses cannot slip past the limit.
+        if limiter.blocked(who) or global_limiter.blocked("*"):
             return _login_page("Too many wrong tries. Please wait a few minutes.", 429)
-        form = await request.form()
-        if not auth.code_matches(access_code, str(form.get("code", ""))):
+        if not auth.code_matches(access_code, attempt):
             limiter.record_failure(who)
+            global_limiter.record_failure("*")
             return _login_page("That code is not right. Please try again.", 401)
         limiter.reset(who)
         response = RedirectResponse("/", status_code=303)
@@ -155,7 +199,7 @@ def build_default_app() -> FastAPI:
 
     assistant = Assistant(RecipeStore(DATA_DIR), GroqLLM(),
                           light_llm=GroqLLM(model=os.environ.get("GROQ_LIGHT_MODEL") or LIGHT_GROQ_MODEL))
-    return create_app(assistant, voice=McpVoice(), access_code=os.environ.get("APP_ACCESS_CODE") or None)
+    return create_app(assistant, voice=McpVoice(), access_code=resolve_access_code())
 
 
 def __getattr__(name: str):

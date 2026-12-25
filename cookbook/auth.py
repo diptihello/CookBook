@@ -8,6 +8,8 @@ import time
 COOKIE_NAME = "cookbook_auth"
 COOKIE_MAX_AGE = 30 * 24 * 3600
 MAX_FAILURES = 10
+GLOBAL_MAX_FAILURES = 30  # across all addresses together
+MIN_CODE_LENGTH = 10
 WINDOW_SECONDS = 600
 
 # Open without a code: the manifest, icons and the login page itself.

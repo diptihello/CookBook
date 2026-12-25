@@ -88,3 +88,61 @@ def test_limiter_forgets_old_failures_and_resets_on_success():
 
 def test_service_worker_needs_the_code_too(store):
     assert _client(store).get("/sw.js").status_code == 303
+
+
+def test_spoofed_host_header_cannot_unlock_private_paths(store):
+    c = _client(store)
+    for host in ("evil.test/login?", "evil.test/manifest.webmanifest#", "user@evil.test", "evil.test/static/icon.svg?"):
+        r = c.post("/chat", json={"session_id": "s", "text": "dal tadka"}, headers={"host": host})
+        assert r.status_code in (400, 401), host
+        assert r.status_code != 200
+    assert c.get("/capabilities", headers={"host": "x/login?"}).status_code in (400, 401)
+
+
+def test_malformed_host_is_rejected_even_without_an_access_code(store):
+    c = _client(store, code=None)
+    assert c.get("/capabilities", headers={"host": "a/b"}).status_code == 400
+    assert c.get("/capabilities").status_code == 200
+
+
+def test_auth_decision_uses_the_routed_path(store):
+    c = _client(store)
+    # Encoded or dotted paths that the router does not treat as /login must stay private.
+    for path in ("/login/../capabilities", "/%6cogin/../capabilities", "//capabilities"):
+        assert c.get(path).status_code in (303, 401, 404, 307), path
+
+
+def test_oversized_login_body_is_refused(store):
+    c = _client(store)
+    assert c.post("/login", content=b"code=" + b"a" * 10_000,
+                  headers={"content-type": "application/x-www-form-urlencoded"}).status_code == 413
+    assert c.post("/login", data={"code": CODE}).status_code == 303  # normal logins still work
+
+
+def test_failures_from_all_addresses_share_a_global_limit(store):
+    app = create_app(Assistant(store, ScriptedLLM()), access_code=CODE,
+                     limiter=auth.FailureLimiter(max_failures=1000),
+                     global_limiter=auth.FailureLimiter(max_failures=3))
+    c = TestClient(app, follow_redirects=False)
+    for _ in range(3):
+        assert c.post("/login", data={"code": "bad"}).status_code == 401
+    assert c.post("/login", data={"code": CODE}).status_code == 429
+
+
+def test_resolve_access_code_trims_and_treats_blank_as_none():
+    from cookbook.app import resolve_access_code
+    assert resolve_access_code({}) is None
+    assert resolve_access_code({"APP_ACCESS_CODE": "   "}) is None
+    assert resolve_access_code({"APP_ACCESS_CODE": " abcdefghij1 "}) == "abcdefghij1"
+
+
+def test_required_access_code_must_be_present_and_long_enough():
+    import pytest
+    from cookbook.app import resolve_access_code
+    for env in ({"REQUIRE_ACCESS_CODE": "1"},
+                {"REQUIRE_ACCESS_CODE": "1", "APP_ACCESS_CODE": "  "},
+                {"REQUIRE_ACCESS_CODE": "1", "APP_ACCESS_CODE": "short"}):
+        with pytest.raises(RuntimeError, match="APP_ACCESS_CODE"):
+            resolve_access_code(env)
+    assert resolve_access_code({"REQUIRE_ACCESS_CODE": "1", "APP_ACCESS_CODE": "a-long-enough-code"}) == "a-long-enough-code"
+    assert resolve_access_code({"APP_ACCESS_CODE": "short"}) == "short"  # local use: only warned about in the docs
