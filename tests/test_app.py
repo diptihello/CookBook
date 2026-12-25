@@ -132,3 +132,9 @@ def test_chat_still_replies_in_text_when_speech_fails_or_is_missing(store):
     for client in (_voice_client(store, FakeVoice(fail_speak=True)), _client(store)):
         body = client.post("/chat", json={"session_id": "s", "text": "dal tadka", "speak": True}).json()
         assert body["recipe"] == "Dal Tadka" and body["audio_b64"] is None
+
+
+def test_ask_can_skip_server_speech_so_the_browser_reads_instead(store):
+    voice = FakeVoice("how do I make dal tadka")
+    body = _voice_client(store, voice).post("/ask?session_id=s&speak=false", content=b"x").json()
+    assert body["recipe"] == "Dal Tadka" and body["audio_b64"] is None and voice.spoken == []

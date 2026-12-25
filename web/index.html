@@ -12,26 +12,36 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="CookBook">
 <style>
-  :root { --bg:#fffaf3; --card:#ffffff; --ink:#2b2118; --muted:#7a6a5b; --accent:#c2410c; --accent-ink:#ffffff; --line:#eadfce; --me:#ffe8d1; }
+  :root { --bg:#fff6ec; --card:#ffffff; --ink:#2b2118; --muted:#7a6a5b; --accent:#c2410c; --accent-ink:#ffffff; --line:#f0ddc7; --me:#ffe4c7; --shadow:0 2px 10px rgba(124,45,18,.10); }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) { --bg:#1b1511; --card:#261e18; --ink:#f4ebe0; --muted:#b3a290; --accent:#f08a4b; --accent-ink:#1b1511; --line:#3a2e25; --me:#3a2a1c; }
+    :root:not([data-theme="light"]) { --bg:#1b1511; --card:#2a211b; --ink:#f4ebe0; --muted:#bfae9b; --accent:#f08a4b; --accent-ink:#1b1511; --line:#43352a; --me:#46311f; --shadow:none; }
   }
   * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink); font:18px/1.45 system-ui, sans-serif; display:flex; flex-direction:column; height:100dvh; }
-  header { padding:12px 16px; border-bottom:1px solid var(--line); }
-  header h1 { margin:0; font-size:20px; }
-  #status { color:var(--muted); font-size:15px; min-height:1.4em; }
-  #log { flex:1; overflow-y:auto; padding:12px 16px; display:flex; flex-direction:column; gap:10px; }
-  .msg { max-width:88%; padding:10px 14px; border-radius:14px; background:var(--card); border:1px solid var(--line); white-space:pre-wrap; }
-  .me { align-self:flex-end; background:var(--me); }
+  [hidden] { display:none !important; }
+  body { margin:0 auto; max-width:640px; background:var(--bg); color:var(--ink); font:18px/1.45 system-ui, sans-serif; display:flex; flex-direction:column; height:100dvh; }
+  header { display:flex; align-items:center; gap:12px; padding:10px 16px; border-bottom:1px solid var(--line); }
+  header img { width:68px; height:auto; flex:none; border-radius:10px; }
+  header h1 { margin:0; font-size:21px; color:var(--accent); }
+  #status { color:var(--muted); font-size:15px; line-height:1.3; }
+  #log { flex:1; min-height:0; overflow-y:auto; padding:12px 16px; display:flex; flex-direction:column; gap:10px; }
+  #welcome { display:flex; flex-direction:column; align-items:center; gap:10px; text-align:center; }
+  #welcome img { width:100%; max-width:420px; height:auto; }
+  #welcome h2 { margin:4px 0 0; font-size:22px; }
+  .dishes { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; }
+  .dishes button { font-size:16px; padding:8px 14px; border-radius:999px; }
+  body.chatting #welcome { display:none; }
+  body:not(.chatting) header img { display:none; }
+  .msg { max-width:88%; padding:11px 15px; border-radius:18px 18px 18px 4px; background:var(--card); border:1px solid var(--line); box-shadow:var(--shadow); white-space:pre-wrap; }
+  .me { align-self:flex-end; background:var(--me); border-radius:18px 18px 4px 18px; }
   .unknown { border-style:dashed; color:var(--muted); }
-  .quick { display:flex; gap:8px; padding:8px 16px 0; flex-wrap:wrap; }
-  button { font:inherit; padding:10px 16px; min-height:44px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; }
+  .quick { display:flex; gap:8px; padding:8px 16px 0; }
+  .quick button { flex:1; padding-left:6px; padding-right:6px; }
+  button { font:inherit; padding:10px 16px; min-height:44px; border-radius:14px; border:1px solid var(--line); background:var(--card); color:var(--ink); box-shadow:var(--shadow); cursor:pointer; }
   button.primary { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
   button:disabled { opacity:.55; cursor:default; }
   form { display:flex; gap:8px; padding:10px 16px 14px; }
-  input { flex:1; font:inherit; padding:10px 14px; min-height:44px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
-  #mic { display:none; margin:8px 16px 0; min-height:64px; font-size:20px; border-radius:16px; }
+  input { flex:1; min-width:0; font:inherit; padding:10px 16px; min-height:44px; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
+  #mic { display:none; margin:8px 16px 0; min-height:58px; font-size:20px; border-radius:999px; }
   #mic.on { display:block; }
   #mic.recording { background:#b91c1c; border-color:#b91c1c; color:#fff; }
   :focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
@@ -39,10 +49,30 @@
 </head>
 <body>
 <header>
-  <h1>My CookBook</h1>
-  <div id="status" aria-live="polite">Ask for a recipe, for example "How do I make dal tadka?"</div>
+  <img src="/static/cook.svg" alt="">
+  <div>
+    <h1>My CookBook</h1>
+    <div id="status" aria-live="polite">Ask for a recipe, or pick a dish below</div>
+  </div>
 </header>
-<main id="log" aria-live="polite"></main>
+<main id="log" aria-live="polite">
+  <section id="welcome">
+    <img src="/static/cook.svg" alt="A woman stirring a pot while on the phone and working on her laptop">
+    <h2>What shall we cook?</h2>
+    <div class="dishes">
+      <button type="button" data-dish="Dal Tadka">Dal Tadka</button>
+      <button type="button" data-dish="Tur Dal Fry">Tur Dal Fry</button>
+      <button type="button" data-dish="Jeera Rice">Jeera Rice</button>
+      <button type="button" data-dish="Rice">Rice</button>
+      <button type="button" data-dish="Aloo Sabji">Aloo Sabji</button>
+      <button type="button" data-dish="Bhindi Sabji">Bhindi Sabji</button>
+      <button type="button" data-dish="Aloo Paratha">Aloo Paratha</button>
+      <button type="button" data-dish="Paneer Paratha">Paneer Paratha</button>
+      <button type="button" data-dish="Gajar Halwa">Gajar Halwa</button>
+      <button type="button" data-dish="Shankarpali">Shankarpali</button>
+    </div>
+  </section>
+</main>
 <button type="button" class="primary" id="mic">Tap to talk</button>
 <div class="quick">
   <button type="button" class="primary" id="pause" hidden>Pause</button>
@@ -71,6 +101,7 @@
     const div = document.createElement("div");
     div.className = "msg " + (cls || "");
     div.textContent = text;
+    document.body.classList.add("chatting");
     log.appendChild(div);
     log.scrollTop = log.scrollHeight;
   }
@@ -82,31 +113,46 @@
     status.textContent = data.recipe + " \u00b7 " + part;
   }
 
-  // ---- Playing the parts one after another ----
+  // ---- Reading aloud and playing the parts one after another ----
+  // The browser's own voice reads the replies: free, with no daily limit.
   // Preparation and ingredients move on by themselves; the server says when (auto_next).
   const GAP_MS = 2000;
+  const MAX_SPOKEN = 180;  // some browsers cut off long passages, so read a sentence at a time
   const pause = document.getElementById("pause");
-  const player = new Audio();
-  const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+  const synth = window.speechSynthesis || null;
   let turn = 0;          // goes up when the cook does something, so older replies no longer play on
   let autoplay = false;  // more parts are due
   let paused = false;
-  let speaking = false;  // a reply is part-way through being read
+  let pieces = [];       // sentences of the current reply still to be read
+  let reading = 0;       // goes up when speech is stopped, so late events are ignored
+  let current = null;    // held so the browser does not discard it before it finishes
   let waiting = false;   // an automatic "next" is on its way
   let timer = null;
+  let watchdog = null;
 
-  function unlockAudio() {
-    // Phones only allow sound that was started by a tap, so start a silent clip on the tap.
-    try { player.onended = null; player.src = SILENCE; player.play().catch(() => {}); } catch (e) {}
+  function splitForSpeech(text) {
+    const out = [];
+    text.split(/(?<=[.!?;])\s+/).forEach((sentence) => {
+      while (sentence.length > MAX_SPOKEN) {
+        let cut = sentence.lastIndexOf(" ", MAX_SPOKEN);
+        if (cut < 1) { cut = MAX_SPOKEN; }
+        out.push(sentence.slice(0, cut));
+        sentence = sentence.slice(cut).trim();
+      }
+      if (sentence) { out.push(sentence); }
+    });
+    return out;
   }
 
-  function stopAutoplay() {
-    turn += 1;
-    clearTimeout(timer);
-    autoplay = paused = speaking = waiting = false;
-    player.onended = null;
-    player.pause();
-    pause.hidden = true;
+  function hush() {
+    reading += 1;
+    clearTimeout(watchdog);
+    if (synth) { synth.cancel(); }
+  }
+
+  function unlockAudio() {
+    // Phones only allow sound that was started by a tap, so speak nothing on the tap.
+    if (synth) { try { synth.speak(new SpeechSynthesisUtterance("")); } catch (e) {} }
   }
 
   function scheduleNext(delay) {
@@ -114,28 +160,58 @@
     if (autoplay && !paused) { timer = setTimeout(autoNext, delay); }
   }
 
-  // Read the reply aloud if there is audio, then move on if the server says there is more.
+  function readPieces() {
+    if (paused) { return; }
+    if (!pieces.length) { scheduleNext(GAP_MS); return; }
+    const mine = reading;
+    const text = pieces[0];
+    const done = () => {
+      if (mine !== reading) { return; }
+      reading += 1;  // count each sentence once
+      clearTimeout(watchdog);
+      pieces.shift();
+      readPieces();
+    };
+    current = new SpeechSynthesisUtterance(text);
+    current.lang = "en-IN";
+    current.onend = done;
+    // No usable voice: allow time to read it on screen instead.
+    current.onerror = () => { if (mine === reading) { clearTimeout(watchdog); watchdog = setTimeout(done, text.length * 70); } };
+    // Some browsers never report the end; do not wait for ever.
+    watchdog = setTimeout(done, 4000 + text.length * 150);
+    synth.speak(current);
+  }
+
+  function stopAutoplay() {
+    turn += 1;
+    clearTimeout(timer);
+    hush();
+    autoplay = paused = waiting = false;
+    pieces = [];
+    pause.hidden = true;
+    pause.textContent = "Pause";
+  }
+
+  // Show the reply, read it aloud, then move on if the server says there is more.
   function present(data) {
     add(data.reply_text, data.known ? "" : "unknown");
     showStatus(data);
     autoplay = !!data.auto_next;
     pause.hidden = !autoplay;
-    const readingTime = Math.max(3000, data.reply_text.length * 70);  // used when there is no sound
-    speaking = false;
-    if (!data.audio_b64) { scheduleNext(readingTime); return; }
-    speaking = true;
-    player.onended = () => { speaking = false; scheduleNext(GAP_MS); };
-    player.src = "data:" + data.audio_mime + ";base64," + data.audio_b64;
-    if (!paused) {
-      player.play().catch(() => { speaking = false; scheduleNext(readingTime); });
+    hush();
+    if (!synth) {
+      scheduleNext(Math.max(3000, data.reply_text.length * 70));
+      return;
     }
+    pieces = splitForSpeech(data.reply_text);
+    readPieces();
   }
 
   async function chat(text) {
     const response = await fetch("/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ session_id: sessionId, text: text, speak: true }),
+      body: JSON.stringify({ session_id: sessionId, text: text }),
     });
     if (!response.ok) { throw new Error("Server error " + response.status); }
     return response.json();
@@ -161,9 +237,9 @@
     pause.textContent = paused ? "Resume" : "Pause";
     if (paused) {
       clearTimeout(timer);
-      player.pause();
-    } else if (speaking) {
-      player.play().catch(() => { speaking = false; scheduleNext(GAP_MS); });
+      hush();  // pausing speech is unreliable on phones; Resume repeats the current sentence
+    } else if (pieces.length) {
+      readPieces();
     } else if (!waiting) {
       scheduleNext(0);
     }
@@ -172,7 +248,6 @@
   async function say(text) {
     if (!text.trim()) { return; }
     stopAutoplay();
-    pause.textContent = "Pause";
     unlockAudio();
     const mine = turn;
     add(text, "me");
@@ -197,6 +272,9 @@
   document.querySelectorAll("[data-say]").forEach((button) => {
     button.addEventListener("click", () => say(button.dataset.say));
   });
+  document.querySelectorAll("[data-dish]").forEach((button) => {
+    button.addEventListener("click", () => say("How do I make " + button.dataset.dish + "?"));
+  });
 
   // ---- Voice: tap to talk, tap again to send ----
   const mic = document.getElementById("mic");
@@ -216,7 +294,6 @@
 
   async function startRecording() {
     stopAutoplay();
-    pause.textContent = "Pause";
     unlockAudio();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -241,7 +318,7 @@
     mic.textContent = "Thinking…";
     mic.disabled = true;
     try {
-      const response = await fetch("/ask?session_id=" + encodeURIComponent(sessionId), {
+      const response = await fetch("/ask?speak=false&session_id=" + encodeURIComponent(sessionId), {
         method: "POST", headers: { "Content-Type": blob.type }, body: blob,
       });
       if (!response.ok) { throw new Error("Server error " + response.status); }

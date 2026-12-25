@@ -167,7 +167,7 @@ def create_app(assistant: Assistant, voice: Voice | None = None, access_code: st
             return None  # the text reply still shows on screen
 
     @app.post("/ask", response_model=AskResponse)
-    async def ask(request: Request, session_id: str, lang: str = "en") -> AskResponse:
+    async def ask(request: Request, session_id: str, lang: str = "en", speak: bool = True) -> AskResponse:
         """Voice turn: the request body is the recorded audio, the reply has text and audio."""
         if voice is None:
             raise HTTPException(status_code=503, detail="Voice is not available")
@@ -181,7 +181,7 @@ def create_app(assistant: Assistant, voice: Voice | None = None, access_code: st
         reply = await run_in_threadpool(assistant.handle, session_id, transcript, lang)
         return AskResponse(reply_text=reply.text, known=reply.known, kind=reply.kind, recipe=reply.recipe,
                            stage=reply.stage, step=reply.step, auto_next=reply.auto_next,
-                           transcript=transcript, audio_b64=await _spoken(reply.text, lang))
+                           transcript=transcript, audio_b64=await _spoken(reply.text, lang) if speak else None)
 
     @app.post("/chat", response_model=ChatResponse)
     async def chat(request: ChatRequest) -> ChatResponse:

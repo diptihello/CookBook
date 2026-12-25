@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 270" role="img" aria-label="A woman stirring a pot while talking on the phone and working on her laptop">
+  <rect width="400" height="270" rx="24" fill="#ffe8d1"/>
+  <circle cx="190" cy="115" r="92" fill="#ffd9b0"/>
+  <!-- clock -->
+  <circle cx="55" cy="55" r="24" fill="#fff" stroke="#c2410c" stroke-width="5"/>
+  <path d="M55 41V55L66 60" fill="none" stroke="#2b2118" stroke-width="3.5" stroke-linecap="round"/>
+  <!-- shelf with jars -->
+  <rect x="270" y="74" width="106" height="7" rx="3" fill="#a16207"/>
+  <rect x="280" y="46" width="22" height="28" rx="5" fill="#f59e0b"/><rect x="283" y="40" width="16" height="7" rx="2" fill="#7c2d12"/>
+  <rect x="310" y="52" width="22" height="22" rx="5" fill="#65a30d"/><rect x="313" y="46" width="16" height="7" rx="2" fill="#7c2d12"/>
+  <rect x="340" y="42" width="22" height="32" rx="5" fill="#dc2626"/><rect x="343" y="36" width="16" height="7" rx="2" fill="#7c2d12"/>
+  <!-- hair behind, bun -->
+  <circle cx="216" cy="73" r="17" fill="#2b1a14"/>
+  <circle cx="188" cy="96" r="39" fill="#2b1a14"/>
+  <!-- body -->
+  <rect x="179" y="120" width="18" height="24" fill="#c98a62"/>
+  <path d="M148 215L154 160Q158 138 188 137Q219 138 224 160L232 215Z" fill="#0f766e"/>
+  <path d="M157 146Q170 138 178 139L227 205L229 215H209Z" fill="#f59e0b"/>
+  <!-- face -->
+  <ellipse cx="187" cy="103" rx="29" ry="32" fill="#d99a6c"/>
+  <path d="M157 98Q160 64 190 66Q216 68 219 96Q198 92 186 76Q176 92 157 98Z" fill="#2b1a14"/>
+  <circle cx="187" cy="90" r="2.8" fill="#dc2626"/>
+  <path d="M170 103q6-5 12 0M194 103q6-5 12 0" fill="none" stroke="#2b1a14" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M177 118q10 9 21 0" fill="none" stroke="#8a2f22" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="160" cy="116" r="3.5" fill="#f59e0b"/>
+  <!-- phone held at the ear -->
+  <rect x="213" y="94" width="13" height="36" rx="5" fill="#1f2937" transform="rotate(-18 219 112)"/>
+  <!-- counter -->
+  <rect x="16" y="213" width="368" height="10" rx="4" fill="#a16207"/>
+  <rect x="28" y="223" width="344" height="47" fill="#c2763f"/>
+  <path d="M143 232V270M257 232V270" stroke="#a15a28" stroke-width="3"/>
+  <circle cx="131" cy="244" r="3.5" fill="#ffe8d1"/><circle cx="155" cy="244" r="3.5" fill="#ffe8d1"/><circle cx="269" cy="244" r="3.5" fill="#ffe8d1"/>
+  <!-- steam, pot, flame -->
+  <path d="M68 160q-10-12 0-24t0-24M90 156q-10-12 0-24t0-24M112 162q-10-11 0-22t0-20" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".9"/>
+  <path d="M62 213q4-10 9 0q5-12 10 0q5-12 10 0q5-12 10 0q5-10 9 0Z" fill="#f97316"/>
+  <path d="M52 174H128V194Q128 209 112 209H68Q52 209 52 194Z" fill="#475569"/>
+  <rect x="47" y="169" width="86" height="9" rx="4" fill="#64748b"/>
+  <rect x="35" y="178" width="17" height="8" rx="4" fill="#334155"/>
+  <!-- stirring arm and ladle -->
+  <path d="M160 158L139 188L112 153" fill="none" stroke="#0f766e" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M110 150L93 174" stroke="#7c2d12" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="110" cy="151" r="9" fill="#d99a6c"/>
+  <!-- laptop and typing arm -->
+  <rect x="270" y="160" width="74" height="50" rx="5" fill="#334155"/>
+  <rect x="275" y="165" width="64" height="40" rx="2" fill="#bae6fd"/>
+  <path d="M282 175h34M282 184h48M282 193h26" stroke="#0369a1" stroke-width="3.5" stroke-linecap="round"/>
+  <rect x="254" y="208" width="100" height="7" rx="3" fill="#64748b"/>
+  <path d="M214 158L232 196L261 204" fill="none" stroke="#0f766e" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="264" cy="205" r="9" fill="#d99a6c"/>
+  <!-- school bag -->
+  <path d="M355 182q9-18 19 0" fill="none" stroke="#7c2d12" stroke-width="5"/>
+  <rect x="349" y="178" width="31" height="37" rx="10" fill="#dc2626"/>
+  <rect x="355" y="196" width="19" height="13" rx="4" fill="#fbbf24"/>
+</svg>

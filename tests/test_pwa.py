@@ -44,3 +44,23 @@ def test_page_links_manifest_and_icons_and_registers_the_worker():
     for needle in ('rel="manifest"', "apple-touch-icon", 'name="theme-color"', "serviceWorker.register", "wakeLock", "unlockAudio"):
         assert needle in html
     json.loads((WEB / "manifest.webmanifest").read_text(encoding="utf-8"))
+
+
+def test_illustration_shows_on_sign_in_before_the_code_is_entered(store):
+    c = TestClient(create_app(Assistant(store, ScriptedLLM()), access_code="abcd1234efgh5678"))
+    assert "/static/cook.svg" in c.get("/login").text
+    r = c.get("/static/cook.svg")
+    assert r.status_code == 200 and "svg" in r.headers["content-type"]
+
+
+def test_dish_suggestions_match_the_recipes_we_have():
+    from cookbook.ingest.targets import TARGET_RECIPES
+    page = (WEB / "index.html").read_text(encoding="utf-8")
+    for target in TARGET_RECIPES:
+        assert f'data-dish="{target.name}"' in page
+
+
+def test_page_reads_replies_with_the_browser_voice_not_the_server():
+    page = (WEB / "index.html").read_text(encoding="utf-8")
+    assert "speechSynthesis" in page and "speak=false" in page
+    assert "speak: true" not in page and "audio_b64" not in page
