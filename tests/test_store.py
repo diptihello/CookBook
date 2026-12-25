@@ -90,3 +90,12 @@ def test_store_survives_reopen(tmp_path):
     second = RecipeStore(str(tmp_path), embedding_function=FakeEmbedding())
     assert second.get_recipe("paneer") == recipe
     assert second.search("paneer", k=1)
+
+
+def test_search_can_be_limited_to_one_recipe(store):
+    for rid, title, ing in [("paneer", "Paneer Paratha", ["flour", "paneer"]), ("halwa", "Gajar Halwa", ["carrot", "paneer"])]:
+        r = _recipe(rid, title, ing)
+        store.add(r, chunk_recipe(r))
+    hits = store.search("paneer", k=20, recipe_id="halwa")
+    assert hits and {c.recipe_id for c, _ in hits} == {"halwa"}
+    assert store.search("paneer", recipe_id="missing") == []

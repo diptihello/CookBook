@@ -44,11 +44,12 @@ class RecipeStore:
     def list_titles(self) -> list[tuple[str, str]]:
         return [(rid, data["title"]) for rid, data in self._load().items()]
 
-    def search(self, query: str, k: int = 5) -> list[tuple[Chunk, float]]:
-        count = self._collection.count()
+    def search(self, query: str, k: int = 5, recipe_id: str | None = None) -> list[tuple[Chunk, float]]:
+        where = {"recipe_id": recipe_id} if recipe_id else None
+        count = len(self._collection.get(where=where, include=[])["ids"]) if where else self._collection.count()
         if count == 0:
             return []
-        result = self._collection.query(query_texts=[query], n_results=min(k, count))
+        result = self._collection.query(query_texts=[query], n_results=min(k, count), where=where)
         hits = []
         for cid, doc, meta, dist in zip(
             result["ids"][0], result["documents"][0], result["metadatas"][0], result["distances"][0]
