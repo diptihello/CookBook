@@ -59,3 +59,48 @@ def test_http_error_returns_none():
         return httpx.Response(500)
 
     assert _fetcher(handler, min_delay=0).get("https://site.test/a") is None
+
+
+def test_transient_errors_are_retried_then_succeed():
+    calls = {"n": 0}
+
+    def handler(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="")
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise httpx.ConnectError("temporary failure", request=request)
+        return httpx.Response(200, text="finally")
+
+    f = _fetcher(handler, min_delay=0, sleep=lambda s: None)
+    assert f.get("https://site.test/a") == "finally"
+    assert calls["n"] == 3
+
+
+def test_404_is_not_retried():
+    calls = {"n": 0}
+
+    def handler(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="")
+        calls["n"] += 1
+        return httpx.Response(404)
+
+    assert _fetcher(handler, min_delay=0, sleep=lambda s: None).get("https://site.test/a") is None
+    assert calls["n"] == 1
+
+
+def test_unreadable_robots_skips_page_and_is_retried_later():
+    state = {"up": False}
+
+    def handler(request):
+        if not state["up"]:
+            raise httpx.ConnectError("down", request=request)
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="")
+        return httpx.Response(200, text="page")
+
+    f = _fetcher(handler, min_delay=0, sleep=lambda s: None)
+    assert f.get("https://site.test/a") is None
+    state["up"] = True
+    assert f.get("https://site.test/a") == "page"

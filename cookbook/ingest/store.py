@@ -23,10 +23,8 @@ class RecipeStore:
         )
 
     def add(self, recipe: Recipe, chunks: list[Chunk]) -> None:
-        recipes = self._load()
-        recipes[recipe.id] = asdict(recipe)
-        self._recipes_file.write_text(json.dumps(recipes, indent=2, ensure_ascii=False), encoding="utf-8")
-
+        # Index first, save the recipe JSON last, so a failure never leaves a recipe
+        # that looks stored but has no searchable chunks.
         # Replace any older chunks of this recipe so re-ingesting never duplicates.
         self._collection.delete(where={"recipe_id": recipe.id})
         if chunks:
@@ -35,6 +33,9 @@ class RecipeStore:
                 documents=[c.text for c in chunks],
                 metadatas=[{"recipe_id": c.recipe_id, "kind": c.kind, "order": c.order} for c in chunks],
             )
+        recipes = self._load()
+        recipes[recipe.id] = asdict(recipe)
+        self._recipes_file.write_text(json.dumps(recipes, indent=2, ensure_ascii=False), encoding="utf-8")
 
     def get_recipe(self, recipe_id: str) -> Recipe | None:
         data = self._load().get(recipe_id)

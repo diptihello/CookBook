@@ -7,6 +7,7 @@ dependencies = [
   "httpx",
   "beautifulsoup4",
   "chromadb",
+  "tokenizers<1",  # chromadb 1.5 breaks with tokenizers 1.x
 ]
 
 [project.optional-dependencies]

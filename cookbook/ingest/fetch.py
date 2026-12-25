@@ -19,11 +19,13 @@ class PoliteFetcher:
     def __init__(
         self,
         min_delay: float = 1.0,
+        retries: int = 3,
         client: httpx.Client | None = None,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.min_delay = min_delay
+        self.retries = retries
         self._client = client or httpx.Client(
             headers={"User-Agent": USER_AGENT}, timeout=30, follow_redirects=True
         )
@@ -37,16 +39,25 @@ class PoliteFetcher:
         if not self._allowed(url, host):
             log.warning("robots.txt disallows %s", url)
             return None
-        self._wait(host)
-        try:
-            response = self._client.get(url)
-            response.raise_for_status()
-        except httpx.HTTPError as exc:
-            log.warning("fetch failed for %s: %s", url, exc)
-            return None
-        finally:
-            self._last_request[host] = self._clock()
-        return response.text
+        for attempt in range(1, self.retries + 1):
+            self._wait(host)
+            try:
+                response = self._client.get(url)
+                response.raise_for_status()
+                return response.text
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code < 500:
+                    log.warning("fetch failed for %s: %s", url, exc)
+                    return None
+                error: Exception = exc
+            except httpx.HTTPError as exc:  # network trouble: retry
+                error = exc
+            finally:
+                self._last_request[host] = self._clock()
+            log.warning("fetch attempt %d/%d failed for %s: %s", attempt, self.retries, url, error)
+            if attempt < self.retries:
+                self._sleep(2.0 * attempt)
+        return None
 
     def _wait(self, host: str) -> None:
         last = self._last_request.get(host)
@@ -68,8 +79,10 @@ class PoliteFetcher:
                     parser = None  # no robots.txt means everything is allowed
                 else:
                     parser.parse(response.text.splitlines())
-            except httpx.HTTPError:
-                parser = None
+            except httpx.HTTPError as exc:
+                # Could not read robots.txt: do not guess. Skip for now and ask again next time.
+                log.warning("could not read robots.txt for %s: %s", host, exc)
+                return False
             self._robots[host] = parser
         parser = self._robots[host]
         return True if parser is None else parser.can_fetch(USER_AGENT, url)
