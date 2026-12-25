@@ -77,3 +77,26 @@ def test_need_inside_a_question_does_not_start_the_recipe():
     from tests.conftest import ScriptedLLM
     for text in ["How much water do I need for basmati rice?", "What do I need to fry shankarpali?"]:
         assert classify(text, Session(), ScriptedLLM(classify="FIND"), None, ["some-dish"]).kind == "question"
+
+
+@pytest.mark.parametrize("said", [
+    "Next please.", "Next, please.", "Next step please", "The next step.", "Go to the next step",
+    "Okay, what's the next step?", "Move to the next one", "Now next", "Next next", "Next one please",
+    "Next recipe step", "Please go to the next step now", "And then?",
+])
+def test_natural_ways_of_saying_next_move_to_the_next_step_without_asking_the_model(said):
+    llm = FakeLLM("FIND")
+    intent = classify(said, Session(recipe_id="dal"), llm, "Dal Tadka")
+    assert (intent.kind, intent.action) == ("navigate", "next") and llm.calls == 0
+
+
+@pytest.mark.parametrize("said,action", [("Repeat please.", "repeat"), ("Go back, please", "previous"),
+                                         ("Okay, previous step please", "previous")])
+def test_polite_repeat_and_back_are_understood(said, action):
+    intent = classify(said, Session(recipe_id="dal"), FakeLLM(), "Dal Tadka")
+    assert (intent.kind, intent.action) == ("navigate", action)
+
+
+@pytest.mark.parametrize("said", ["What do I add next?", "Next time can I use butter?", "How long until the next step?"])
+def test_questions_that_merely_mention_next_are_not_navigation(said):
+    assert classify(said, Session(recipe_id="dal"), FakeLLM(), "Dal Tadka").kind == "question"

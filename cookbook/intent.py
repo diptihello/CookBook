@@ -6,15 +6,28 @@ from dataclasses import dataclass
 from cookbook.llm import LLMClient
 from cookbook.session import Session
 
-_NEXT = re.compile(r"^(?:ok(?:ay)?[, ]*)?(?:next(?: step| one)?|continue|go on|go ahead|ready|i(?:'m| am) ready|done|what(?:'s| is) next|and then|then what|proceed)[.!? ]*$", re.I)
-_PREVIOUS = re.compile(r"^(?:go back|back|previous(?: step)?|last step|the step before|go to the previous(?: step)?)[.!? ]*$", re.I)
-_REPEAT = re.compile(r"^(?:repeat(?: that| it| the step)?|say (?:that|it) again|again|once more|pardon|what(?: did you say)?|come again)[.!? ]*$", re.I)
+_NEXT = re.compile(
+    r"^(?:(?:next )*next(?: (?:step|one|part|recipe step))?|the next (?:step|one|part)"
+    r"|(?:go|move)(?: on)? to (?:the )?next(?: (?:step|one|part))?|what(?:'s| is) (?:the )?next(?: step)?"
+    r"|continue|go on|go ahead|ready|i(?:'m| am) ready|done|and then|then what|proceed)$", re.I)
+_PREVIOUS = re.compile(r"^(?:go back|back|previous(?: step)?|last step|the step before|go to the previous(?: step)?)$", re.I)
+_REPEAT = re.compile(r"^(?:repeat(?: that| it| the step)?|say (?:that|it) again|again|once more|pardon|what(?: did you say)?|come again)$", re.I)
 _MAKE = re.compile(r"\b(make|makes|cook|cooking|prepare|recipe|teach|show me|want|let'?s|start)\b", re.I)
 _START = re.compile(
     r"\b(?:recipe|teach me|show me|let'?s|how (?:do|can|would|should) (?:i|you|we) (?:make|cook|prepare)|how to (?:make|cook|prepare)"
     r"|(?:want|wanna|like|need|going) to (?:make|cook|prepare))", re.I)
 _QUESTION = re.compile(r"^(?:how|what|which|can|could|does|do|is|are|should|why|when|where|will|would)\b", re.I)
 _GOTO = re.compile(r"^(?:go to |jump to |show |take me to |read )?step (?:number )?(\d+)[.!? ]*$", re.I)
+
+_POLITE_START = re.compile(r"^(?:(?:ok|okay|alright|all right|yes|so|now|and|please) )+", re.I)
+_POLITE_END = re.compile(r"(?: (?:please|now))+$", re.I)
+
+
+def _command(pattern: re.Pattern, text: str) -> bool:
+    """Is the whole utterance this command? Punctuation and words like "please" do not matter."""
+    words = " ".join(re.sub(r"[.,!?]", " ", text).split())
+    return bool(pattern.match(words) or pattern.match(_POLITE_END.sub("", _POLITE_START.sub("", words))))
+
 
 CLASSIFY_SYSTEM = (
     "Decide what a home cook wants. Reply with exactly one word: "
@@ -41,11 +54,11 @@ def _wants_recipe(text: str) -> bool:
 def classify(text_en: str, session: Session, llm: LLMClient, current_dish: str | None = None,
              named_recipe_ids: list[str] | None = None) -> Intent:
     text = text_en.strip()
-    if _NEXT.match(text):
+    if _command(_NEXT, text):
         return Intent("navigate", "next")
-    if _PREVIOUS.match(text):
+    if _command(_PREVIOUS, text):
         return Intent("navigate", "previous")
-    if _REPEAT.match(text):
+    if _command(_REPEAT, text):
         return Intent("navigate", "repeat")
     goto = _GOTO.match(text)
     if goto:
