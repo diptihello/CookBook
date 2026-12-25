@@ -127,14 +127,17 @@ def create_app(assistant: Assistant, voice: Voice | None = None, access_code: st
         if body is None:
             return _login_page("That request was too large.", 413)
         attempt = parse_qs(body.decode("utf-8", "replace")).get("code", [""])[0]
-        if not gate.try_enter():  # too many checks already running: refuse without looking at the code
-            return _login_page("Too many tries at once. Please wait a moment and try again.", 429)
-        try:
-            if not auth.code_matches(access_code, attempt):
-                await asyncio.sleep(failure_delay)  # keeps the slot busy, which caps guesses per second
-                return _login_page("That code is not right. Please try again.", 401)
-        finally:
-            gate.leave()
+        # The right code is always accepted at once, so strangers cannot use up the capacity the
+        # owner needs. Only wrong guesses are slowed and capped. What really protects the app is the
+        # code itself: it has to be long and random (see auth.is_strong_enough).
+        if not auth.code_matches(access_code, attempt):
+            if not gate.try_enter():  # too many wrong guesses being handled already
+                return _login_page("Too many tries at once. Please wait a moment and try again.", 429)
+            try:
+                await asyncio.sleep(failure_delay)  # keeps the slot busy: wrong guesses come back slowly
+            finally:
+                gate.leave()
+            return _login_page("That code is not right. Please try again.", 401)
         response = RedirectResponse("/", status_code=303)
         secure = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
         response.set_cookie(auth.COOKIE_NAME, auth.token_for(access_code), max_age=auth.COOKIE_MAX_AGE,

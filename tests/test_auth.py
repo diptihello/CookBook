@@ -126,7 +126,7 @@ def test_required_access_code_must_be_present_long_and_not_a_pattern():
     for env in ({"REQUIRE_ACCESS_CODE": "1"},
                 {"REQUIRE_ACCESS_CODE": "1", "APP_ACCESS_CODE": "  "},
                 {"REQUIRE_ACCESS_CODE": "1", "APP_ACCESS_CODE": "short"},
-                {"REQUIRE_ACCESS_CODE": "1", "APP_ACCESS_CODE": "abcdefghij"},          # 10 chars: too short
+                {"REQUIRE_ACCESS_CODE": "1", "APP_ACCESS_CODE": "abcdefghijkl"},        # 12 chars: too short
                 {"REQUIRE_ACCESS_CODE": "1", "APP_ACCESS_CODE": "aaaaaaaaaaaaaaaa"},   # long but a pattern
                 {"REQUIRE_ACCESS_CODE": "1", "APP_ACCESS_CODE": "ababababababab"}):
         with pytest.raises(RuntimeError, match="APP_ACCESS_CODE"):
@@ -180,14 +180,23 @@ async def _parallel_logins(store, codes, slots, delay, monkeypatch):
 
 
 @pytest.mark.anyio
-async def test_guess_rate_is_capped_and_extra_requests_are_refused_unchecked(store, monkeypatch):
+async def test_wrong_guesses_beyond_the_slots_are_refused_without_delay(store, monkeypatch):
     statuses, calls = await _parallel_logins(store, [f"wrong{i}" for i in range(6)], slots=2, delay=0.3,
                                              monkeypatch=monkeypatch)
     assert sorted(statuses) == [401, 401, 429, 429, 429, 429]
-    assert len(calls) == 2  # the other four were never even compared
 
 
 @pytest.mark.anyio
-async def test_a_right_code_arriving_during_a_flood_may_be_refused_but_never_delayed(store, monkeypatch):
-    statuses, calls = await _parallel_logins(store, ["wrong", CODE], slots=2, delay=0.3, monkeypatch=monkeypatch)
-    assert statuses == [401, 303]  # a free slot is enough: the right code is answered at once
+async def test_the_right_code_gets_in_even_while_every_slot_is_busy(store, monkeypatch):
+    # One slot, taken by the first wrong guess; the second wrong guess is refused; the right code still gets in.
+    statuses, calls = await _parallel_logins(store, ["wrong1", "wrong2", CODE], slots=1, delay=0.3,
+                                             monkeypatch=monkeypatch)
+    assert statuses == [401, 429, 303]
+
+
+@pytest.mark.anyio
+async def test_a_right_code_is_never_delayed(store, monkeypatch):
+    import time
+    t = time.monotonic()
+    statuses, _ = await _parallel_logins(store, [CODE], slots=1, delay=0.5, monkeypatch=monkeypatch)
+    assert statuses == [303] and time.monotonic() - t < 0.4

@@ -36,7 +36,7 @@ del "!HEADFILE!" >nul 2>nul
 
 if not "!READY!"=="1" (
   echo The app did not start the way it should: it must ask for the access code and be this run.
-  echo NOT opening the tunnel. Check that .env has APP_ACCESS_CODE with a random code of 12 or more characters.
+  echo NOT opening the tunnel. Check that .env has APP_ACCESS_CODE with a random code of 14 or more characters.
   taskkill /FI "WINDOWTITLE eq My CookBook app*" /T /F >nul 2>nul
   pause
   exit /b 1

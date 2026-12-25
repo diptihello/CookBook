@@ -7,8 +7,8 @@ import time
 
 COOKIE_NAME = "cookbook_auth"
 COOKIE_MAX_AGE = 30 * 24 * 3600
-MAX_PARALLEL_GUESSES = 2   # code checks allowed at once, across everybody
-MIN_CODE_LENGTH = 12
+MAX_PARALLEL_GUESSES = 2   # wrong guesses being slowed at once, across everybody
+MIN_CODE_LENGTH = 14       # random, about 72 bits or more: online guessing is hopeless at any speed
 MIN_DISTINCT_CHARACTERS = 8
 FAILURE_DELAY_SECONDS = 1.0  # a wrong guess holds its slot this long before it is answered
 
@@ -57,12 +57,11 @@ def is_strong_enough(code: str) -> bool:
 
 
 class GuessGate:
-    """Caps how fast the access code can be guessed, using a fixed amount of memory.
+    """Limits how many wrong guesses are being handled at once, using a fixed amount of memory.
 
-    At most `slots` checks run at once and nobody waits in a queue: an extra request is refused
-    without looking at its code. A wrong guess keeps its slot for a moment, so guesses over the
-    whole app come to roughly slots / delay per second, however many addresses they come from.
-    Cookie holders never pass through here, so the owner's open sessions are not affected.
+    Each wrong guess takes a slot for a moment (the delay before it is answered). When all slots are
+    busy, further wrong guesses are refused straight away. The right code never needs a slot, so
+    nobody can lock the owner out, and open sessions (cookies) never come through here at all.
     """
 
     def __init__(self, slots: int = MAX_PARALLEL_GUESSES) -> None:
