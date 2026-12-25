@@ -22,12 +22,14 @@ class TargetRecipe:
 TARGET_RECIPES: list[TargetRecipe] = [
     TargetRecipe("Rice", "https://www.indianhealthyrecipes.com/basmati-rice/", ["plain rice", "steamed rice", "basmati rice"]),
     TargetRecipe("Tur Dal Fry", "https://www.vegrecipesofindia.com/arhar-dal-fry-recipe/", ["tur dal", "toor dal", "arhar dal"]),
-    TargetRecipe("Paneer Paratha", "https://madhurasrecipe.com/stuffed-paneer-paratha", ["stuffed paneer paratha"]),
+    TargetRecipe("Paneer Paratha", "https://www.vegrecipesofindia.com/paneer-paratha-punjabi-paneer-paratha/", ["stuffed paneer paratha"]),
     TargetRecipe("Aloo Sabji", "https://madhurasrecipe.com/veg/dry-aloo-sabzi", ["aloo sabzi", "potato sabji", "dry aloo sabzi"]),
     TargetRecipe("Bhindi Sabji", "https://madhurasrecipe.com/veg-sabzi/bhindi-fry", ["bhindi fry", "okra", "ladies finger"]),
     TargetRecipe("Gajar Halwa", "https://www.indianhealthyrecipes.com/carrot-halwa-recipe-gajar-ka-halwa-recipe/", ["gajjar halwa", "carrot halwa", "gajar ka halwa"]),
     TargetRecipe("Shankarpali", "https://madhurasrecipe.com/snacks/shankarpali", ["shankar pali", "shakkar para", "shakarpara"]),
-    TargetRecipe("Aloo Paratha", "https://madhurasrecipe.com/breads/aloo-paratha", ["potato paratha"]),
+    TargetRecipe("Aloo Paratha", "https://madhurasrecipe.com/breads/aloo-paratha", ["potato paratha"],
+                 extra_preconditions=["Boil and mash 2 potatoes before you start (the ingredient list says \"2 Potatoes boiled and mashed\")."]),
     TargetRecipe("Dal Tadka", "https://www.indianhealthyrecipes.com/dal-tadka/", ["tadka dal"]),
-    TargetRecipe("Jeera Rice", "https://www.indianhealthyrecipes.com/jeera-rice-recipe/", ["cumin rice"]),
+    TargetRecipe("Jeera Rice", "https://www.indianhealthyrecipes.com/jeera-rice-recipe/", ["cumin rice"],
+                 extra_preconditions=["Rinse rice thrice and soak it in 3 cups water for 20 mins. Later drain to a colander."]),
 ]

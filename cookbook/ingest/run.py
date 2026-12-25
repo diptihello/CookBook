@@ -26,6 +26,8 @@ def ingest(store: RecipeStore, fetcher: PoliteFetcher) -> tuple[list[str], list[
         if recipe is None:
             failed.append((target.name, "no usable recipe found on page"))
             continue
+        if len(recipe.steps) < 3 or len(recipe.ingredients) < 3:
+            log.warning("%s looks thin (%d ingredients, %d steps): check it by hand", target.name, len(recipe.ingredients), len(recipe.steps))
         recipe.preconditions.extend(target.extra_preconditions)
         store.add(recipe, chunk_recipe(recipe))
         stored.append(target.name)
