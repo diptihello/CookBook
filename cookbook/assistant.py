@@ -7,7 +7,7 @@ from cookbook.ingest.chunk import chunk_recipe
 from cookbook.intent import classify
 from cookbook.llm import LLMClient, LLMError
 from cookbook.rag.answer import answer
-from cookbook.rag.find import choose_recipe, display_names, find_recipe_candidates
+from cookbook.rag.find import choose_recipe, display_names, find_recipe_candidates, names_in_text
 from cookbook.rag.retrieve import retrieve
 from cookbook.session import SessionStore, navigate
 
@@ -56,7 +56,9 @@ class Assistant:
             return self._start(session_id, chosen)
 
         current = self.store.get_recipe(session.recipe_id) if session.recipe_id else None
-        intent = classify(text, session, self.light_llm, self._name(current) if current else None)
+        stored = {rid for rid, _ in self.store.list_titles()}
+        named = [rid for rid in names_in_text(text) if rid in stored]
+        intent = classify(text, session, self.light_llm, self._name(current) if current else None, named)
 
         if intent.kind == "navigate":
             recipe = self.store.get_recipe(session.recipe_id) if session.recipe_id else None
@@ -74,6 +76,14 @@ class Assistant:
             return self._start(session_id, candidates[0][0])
 
         result = self._answer_question(text, session.recipe_id, lang)
+        if not result.known and session.recipe_id is None:
+            # Maybe she was asking for a dish loosely ("how do I make dal?"): offer matching recipes.
+            candidates = find_recipe_candidates(self.store, text)
+            if len(candidates) > 1:
+                session.pending_candidates = candidates
+                return Reply(self._which(candidates), kind="ask_which", **self._where(session_id))
+            if candidates:
+                return self._start(session_id, candidates[0][0])
         return Reply(result.text, known=result.known, kind="answer", **self._where(session_id))
 
     def _answer_question(self, text: str, recipe_id: str | None, lang: str):

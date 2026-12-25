@@ -24,7 +24,7 @@ def display_names(targets: list[TargetRecipe] = TARGET_RECIPES) -> dict[str, str
     return {recipe_id_for_url(t.url): t.name for t in targets}
 
 
-def _name_matches(text: str, targets: list[TargetRecipe]) -> list[str]:
+def names_in_text(text: str, targets: list[TargetRecipe] = TARGET_RECIPES) -> list[str]:
     """Recipe ids whose name or alias appears as whole words in the text.
     A match inside a longer match (rice inside jeera rice) is dropped."""
     padded = f" {_norm(text)} "
@@ -60,7 +60,7 @@ def find_recipe_candidates(store, query_en: str, targets: list[TargetRecipe] = T
     names = display_names(targets)
     stored = {rid for rid, _ in store.list_titles()}
 
-    named = [rid for rid in _name_matches(query_en, targets) if rid in stored]
+    named = [rid for rid in names_in_text(query_en, targets) if rid in stored]
     if named:
         return [(rid, names.get(rid, rid)) for rid in named[:3]]
 
@@ -93,7 +93,7 @@ def choose_recipe(candidates: list[tuple[str, str]], reply_text: str, llm: LLMCl
             if not any(w in words for w in others):
                 return recipe_id
     allowed = {rid for rid, _ in candidates}
-    named = [rid for rid in _name_matches(reply_text, targets) if rid in allowed]
+    named = [rid for rid in names_in_text(reply_text, targets) if rid in allowed]
     if len(named) == 1:
         return named[0]
     menu = "\n".join(f"{i + 1}. {name}" for i, (_, name) in enumerate(candidates))

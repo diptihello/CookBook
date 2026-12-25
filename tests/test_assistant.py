@@ -121,7 +121,7 @@ def test_model_trouble_gives_a_friendly_reply_not_a_crash(store):
         def complete(self, system, user):
             raise LLMError("rate limited")
 
-    r = Assistant(store, Broken()).handle("s", "how do I make dal tadka")
+    r = Assistant(store, Broken()).handle("s", "how much salt do I need")
     assert r.kind == "error" and r.known is False and "try again" in r.text
 
 
@@ -136,11 +136,23 @@ def test_current_dish_is_told_to_the_classifier(store):
 
     a = Assistant(store, Spy(classify="FIND"))
     a.handle("s", "dal tadka")
-    a.handle("s", "how do I cook jeera rice and not dal")
+    a.handle("s", "how hot should the pan be")
     assert any("currently cooking: Dal Tadka" in u for u in seen)
 
 
 def test_light_model_does_the_quick_calls(store):
     main, light = ScriptedLLM(), ScriptedLLM(classify="FIND")
-    Assistant(store, main, light_llm=light).handle("s", "dal tadka please")
+    Assistant(store, main, light_llm=light).handle("s", "something yummy")
     assert light.calls and not main.calls
+
+
+def test_loose_dish_request_misread_as_question_still_offers_recipes(store):
+    # The small model says QUESTION and the model finds nothing; search offers the two dal recipes.
+    a = Assistant(store, ScriptedLLM(classify="QUESTION", unknown=True))
+    r = a.handle("s", "dal boil")
+    assert r.kind == "ask_which" and "Tur Dal Fry" in r.text and "Dal Tadka" in r.text
+
+
+def test_naming_a_dish_starts_it_even_if_model_says_question(store):
+    r = Assistant(store, ScriptedLLM(classify="QUESTION")).handle("s", "how do I make gajar halwa")
+    assert r.kind == "navigate" and r.recipe == "Gajar Halwa"
