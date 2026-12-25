@@ -8,3 +8,25 @@ UNKNOWN_MESSAGES: dict[str, str] = {
 MIN_SCORE: float = 0.35
 
 DATA_DIR = "data"
+
+
+def load_env(path: str = ".env", environ=None) -> None:
+    """Load KEY=VALUE lines from a .env file into the environment.
+
+    Values already set in the environment win. Missing file is fine.
+    """
+    import os
+    from pathlib import Path
+
+    env = os.environ if environ is None else environ
+    file = Path(path)
+    if not file.exists():
+        return
+    for line in file.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key, value = key.strip(), value.strip().strip('"').strip("'")
+        if key and value and key not in env:
+            env[key] = value
