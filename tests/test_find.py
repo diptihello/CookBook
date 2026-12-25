@@ -52,3 +52,8 @@ def test_choose_falls_back_to_llm_then_none(store):
     assert choose_recipe(cands, "the spicy one", ScriptedLLM(choose="2")) == rid("Dal Tadka")
     assert choose_recipe(cands, "hmm", ScriptedLLM(choose="NONE")) is None
     assert choose_recipe(cands, "hmm", ScriptedLLM(choose="7")) is None
+
+
+def test_common_mishearings_still_find_the_right_dish(store):
+    assert names(find_recipe_candidates(store, "how do I make jira rice")) == ["Jeera Rice"]
+    assert names(find_recipe_candidates(store, "dal tarka please")) == ["Dal Tadka"]

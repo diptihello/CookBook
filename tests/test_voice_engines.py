@@ -106,3 +106,17 @@ def test_synthesize_with_windows_voice_returns_wav(monkeypatch):
     assert out[:4] == b"RIFF"
     with wave.open(io.BytesIO(out)) as w:
         assert w.getnframes() / w.getframerate() > 1.0
+
+
+def test_transcribe_sends_vocabulary_prompt_only_when_given(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "k")
+    bodies = []
+
+    def handler(request):
+        bodies.append(request.read())
+        return httpx.Response(200, json={"text": "ok"})
+
+    transcribe(b"a", client=_client(handler), prompt="Indian cooking: jeera rice")
+    transcribe(b"a", client=_client(handler))
+    assert b"jeera rice" in bodies[0] and b'name="prompt"' in bodies[0]
+    assert b'name="prompt"' not in bodies[1]

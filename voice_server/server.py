@@ -19,13 +19,14 @@ mcp = MCPServer("cookbook-voice")
 
 
 @mcp.tool()
-def speech_to_text(audio_b64: str, filename: str = "audio.webm", language: str = "en") -> str:
-    """Turn base64 audio (webm, mp4, wav, ogg or mp3) into text. `language` is a code such as 'en'."""
+def speech_to_text(audio_b64: str, filename: str = "audio.webm", language: str = "en", vocabulary: str = "") -> str:
+    """Turn base64 audio (webm, mp4, wav, ogg or mp3) into text. `language` is a code such as 'en'.
+    `vocabulary` is an optional comma-separated list of words that may be spoken (dish names)."""
     try:
         audio = base64.b64decode(audio_b64, validate=True)
     except (binascii.Error, ValueError) as exc:
         raise ValueError("audio_b64 is not valid base64") from exc
-    return engines.transcribe(audio, filename=filename, language=language)
+    return engines.transcribe(audio, filename=filename, language=language, prompt=vocabulary)
 
 
 @mcp.tool()

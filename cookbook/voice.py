@@ -27,11 +27,20 @@ def default_server() -> StdioServerParameters:
                                  cwd=str(PROJECT_ROOT))
 
 
+def dish_vocabulary() -> str:
+    """Dish names and nicknames, so the speech recogniser spells 'jeera rice' and not 'Jira rice'."""
+    from cookbook.ingest.targets import TARGET_RECIPES
+
+    words = [t.name for t in TARGET_RECIPES] + [a for t in TARGET_RECIPES for a in t.aliases]
+    return "Indian cooking: " + ", ".join(dict.fromkeys(words)) + "."
+
+
 class McpVoice:
     """Talks to the voice MCP server. Use `async with McpVoice() as voice:` (the app does)."""
 
-    def __init__(self, server=None) -> None:
+    def __init__(self, server=None, vocabulary: str | None = None) -> None:
         self._server = server if server is not None else default_server()
+        self._vocabulary = dish_vocabulary() if vocabulary is None else vocabulary
         self._client: Client | None = None
 
     async def __aenter__(self) -> "McpVoice":
@@ -59,7 +68,7 @@ class McpVoice:
     async def transcribe(self, audio: bytes, filename: str, lang: str) -> str:
         return (await self._call("speech_to_text", {
             "audio_b64": base64.b64encode(audio).decode("ascii"),
-            "filename": filename, "language": lang})).strip()
+            "filename": filename, "language": lang, "vocabulary": self._vocabulary})).strip()
 
     async def speak(self, text: str, lang: str) -> bytes:
         return base64.b64decode(await self._call("text_to_speech", {"text": text, "language": lang}))

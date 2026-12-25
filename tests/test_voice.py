@@ -18,8 +18,9 @@ def anyio_backend():
 def stub_engines(monkeypatch):
     calls = {}
 
-    def fake_transcribe(audio, filename="audio.webm", language="en"):
+    def fake_transcribe(audio, filename="audio.webm", language="en", prompt=""):
         calls["stt"] = (audio, filename, language)
+        calls["prompt"] = prompt
         return "  how do I make dal  "
 
     def fake_synthesize(text, language="en"):
@@ -75,3 +76,15 @@ async def test_real_server_process_speaks_english(monkeypatch):
     async with McpVoice() as voice:  # starts python -m voice_server.server
         wav = await voice.speak("Stir well.", "en")
     assert wav[:4] == b"RIFF" and len(wav) > 1000
+
+
+async def test_dish_names_are_sent_to_the_recogniser_as_a_hint(stub_engines):
+    async with McpVoice(server=server.mcp) as voice:
+        await voice.transcribe(b"x", "a.webm", "en")
+    assert "jeera rice" in stub_engines["prompt"].lower() and "Dal Tadka" in stub_engines["prompt"]
+
+
+async def test_custom_vocabulary_is_used(stub_engines):
+    async with McpVoice(server=server.mcp, vocabulary="only these words") as voice:
+        await voice.transcribe(b"x", "a.webm", "en")
+    assert stub_engines["prompt"] == "only these words"

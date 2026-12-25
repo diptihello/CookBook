@@ -36,17 +36,20 @@ def _api_key() -> str:
 
 
 def transcribe(audio: bytes, filename: str = "audio.webm", language: str = "en",
-               client: httpx.Client | None = None) -> str:
+               client: httpx.Client | None = None, prompt: str = "") -> str:
     """Audio bytes (webm, mp4, wav, ogg, mp3...) to text with Whisper."""
     if not audio:
         raise VoiceError("No audio received.")
     http = client or httpx.Client(timeout=90)
+    fields = {"model": os.environ.get("GROQ_STT_MODEL") or STT_MODEL,
+              "language": language, "response_format": "json", "temperature": "0"}
+    if prompt.strip():
+        fields["prompt"] = prompt.strip()[:800]  # spelling hints: dish names Whisper may mishear
     response = http.post(
         f"{GROQ_BASE}/audio/transcriptions",
         headers={"Authorization": f"Bearer {_api_key()}"},
         files={"file": (filename, audio)},
-        data={"model": os.environ.get("GROQ_STT_MODEL") or STT_MODEL,
-              "language": language, "response_format": "json", "temperature": "0"},
+        data=fields,
     )
     if response.status_code >= 400:
         raise VoiceError(f"Speech-to-text failed ({response.status_code}): {response.text[:200]}")
