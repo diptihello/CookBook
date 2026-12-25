@@ -47,9 +47,10 @@ Each phase ends with something you can check before the next one starts. Task nu
 | 2 | Text assistant (English) | Tasks 5, 7 | Questions are answered only from the recipes. Out-of-library questions get the fixed "I don't know". Recipes are told in order: pre-conditions, ingredients, steps, and next, previous and repeat work. |
 | 3 | Backend (English, typed) | Task 9 (with a fake voice) | Typed English questions through `/ask` work end to end. |
 | 4 | Voice (English) | Task 8 | Our own MCP server turns a recorded English question into text and the reply into audio. `/ask` uses it. |
-| 5 | Mobile app | Task 10 | On her phone, tap-to-talk works in English and the reply plays and shows on screen. |
+| 5 | Mobile web app | Task 10 | The web app opens on her phone over HTTPS (secure tunnel for testing), tap-to-talk works in English and the reply plays and shows on screen. Installable on the home screen (PWA). |
 | 6 | Quality gate (English) | Task 11 | All out-of-library questions get "I don't know". At least 90 percent of the answerable ones find the right recipe. Threshold recorded. |
 | 7 | Hindi (extended goal) | Task 12 (Hindi), Task 6 | MCP server speaks and listens in Hindi. Hindi/English translation added. Hindi questions get Hindi answers. Hindi quality gate and kitchen trial pass. |
+| 9 | Native mobile app (optional, after the web app is proven) | Wrap the same web app (for example with Capacitor) for the Play Store or App Store | Same backend and same page, packaged as an app. |
 | 8 | Marathi (extended goal, last) | Task 12 (Marathi) | Only after Hindi works well. Same steps as Phase 7 for Marathi. |
 
 **Phases 0 to 6 are the core project (English). Phases 7 and 8 are the extended goal.** Phases 1 to 3 need no voice. Phase 6 is the gate: do not give the app to the cook until it passes. The kitchen trial (Task 13) is done with an English-speaking home cook after Phase 6, and repeated after Phases 7 and 8 if they are built.
