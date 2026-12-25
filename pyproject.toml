@@ -8,13 +8,16 @@ dependencies = [
   "beautifulsoup4",
   "chromadb",
   "tokenizers<1",  # chromadb 1.5 breaks with tokenizers 1.x
+  "fastapi",
+  "uvicorn",
+  "mcp>=2",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest"]
 
 [tool.setuptools.packages.find]
-include = ["cookbook*"]
+include = ["cookbook*", "voice_server*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
