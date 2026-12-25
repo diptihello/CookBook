@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 
 from cookbook.models import Recipe
 
+INGREDIENTS_PER_PART = 4  # long ingredient lists are read a few at a time
 NO_PREP_TEXT = "No special preparation needed."
 NO_RECIPE_TEXT = "Tell me which recipe you want to cook first."
 
@@ -14,6 +15,7 @@ class Session:
     recipe_id: str | None = None
     stage: str = "preconditions"  # "preconditions" | "ingredients" | "steps"
     step: int = 0  # 1-based while stage == "steps"
+    part: int = 0  # 0-based group of ingredients while stage == "ingredients"
     pending_candidates: list[tuple[str, str]] = field(default_factory=list)
 
 
@@ -43,8 +45,23 @@ def _tidy(text: str) -> str:
     return re.sub(r"\)\)+", ")", text)
 
 
-def _ingredients_text(recipe: Recipe) -> str:
-    return "You will need: " + "; ".join(_tidy(i) for i in recipe.ingredients) + "."
+def _ingredient_parts(recipe: Recipe) -> list[list[str]]:
+    items = [_tidy(i) for i in recipe.ingredients]
+    return [items[i:i + INGREDIENTS_PER_PART] for i in range(0, len(items), INGREDIENTS_PER_PART)] or [[]]
+
+
+def _ingredients_text(recipe: Recipe, part: int = 0) -> str:
+    parts = _ingredient_parts(recipe)
+    part = min(max(part, 0), len(parts) - 1)
+    body = "; ".join(parts[part]) + "."
+    if len(parts) == 1:
+        return "You will need: " + body
+    if part == 0:
+        return f"You will need, part 1 of {len(parts)}: {body} Say next for more."
+    label = f"Ingredients, part {part + 1} of {len(parts)}"
+    if part == len(parts) - 1:
+        return f"{label}: {body} That is everything you need."
+    return f"{label}: {body} Say next for more."
 
 
 def _step_text(recipe: Recipe, number: int) -> str:
@@ -55,7 +72,7 @@ def _render(session: Session, recipe: Recipe) -> NavResult:
     if session.stage == "preconditions":
         return NavResult("preconditions", _preconditions_text(recipe))
     if session.stage == "ingredients":
-        return NavResult("ingredients", _ingredients_text(recipe))
+        return NavResult("ingredients", _ingredients_text(recipe, session.part))
     return NavResult("step", _step_text(recipe, session.step))
 
 
@@ -64,7 +81,7 @@ def navigate(session: Session, recipe: Recipe | None, action: str) -> NavResult:
     if action == "start":
         if recipe is None:
             return NavResult("no_recipe", NO_RECIPE_TEXT)
-        session.recipe_id, session.stage, session.step = recipe.id, "preconditions", 0
+        session.recipe_id, session.stage, session.step, session.part = recipe.id, "preconditions", 0, 0
         session.pending_candidates = []
         return _render(session, recipe)
 
@@ -77,9 +94,12 @@ def navigate(session: Session, recipe: Recipe | None, action: str) -> NavResult:
 
     if action == "next":
         if session.stage == "preconditions":
-            session.stage = "ingredients"
+            session.stage, session.part = "ingredients", 0
         elif session.stage == "ingredients":
-            session.stage, session.step = "steps", 1
+            if session.part + 1 < len(_ingredient_parts(recipe)):
+                session.part += 1
+            else:
+                session.stage, session.step = "steps", 1
         elif session.step >= total:
             return NavResult("end", "That was the last step. Your dish is ready. Enjoy!")
         else:
@@ -92,8 +112,12 @@ def navigate(session: Session, recipe: Recipe | None, action: str) -> NavResult:
                 session.step -= 1
             else:
                 session.stage, session.step = "ingredients", 0
+                session.part = len(_ingredient_parts(recipe)) - 1
         elif session.stage == "ingredients":
-            session.stage = "preconditions"
+            if session.part > 0:
+                session.part -= 1
+            else:
+                session.stage = "preconditions"
         return _render(session, recipe)
 
     if action.startswith("goto:"):

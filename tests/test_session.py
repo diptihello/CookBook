@@ -97,3 +97,59 @@ def test_ingredients_are_spoken_without_doubled_brackets():
     navigate(s, rec, "start")
     text = navigate(s, rec, "next").text
     assert "((" not in text and "))" not in text and "1 cup dal (split pigeon peas)" in text
+
+
+def _long_recipe(n=9):
+    rec = _recipe()
+    rec.ingredients = [f"ingredient {i}" for i in range(1, n + 1)]
+    return rec
+
+
+def test_long_ingredient_list_is_read_four_at_a_time_then_steps():
+    s, rec = Session(), _long_recipe(9)
+    navigate(s, rec, "start")
+    first = navigate(s, rec, "next")
+    assert first.kind == "ingredients" and first.text.startswith("You will need, part 1 of 3:")
+    assert "ingredient 4" in first.text and "ingredient 5" not in first.text and "Say next for more" in first.text
+    second = navigate(s, rec, "next")
+    assert "part 2 of 3" in second.text and "ingredient 5" in second.text and "ingredient 8" in second.text
+    third = navigate(s, rec, "next")
+    assert "part 3 of 3" in third.text and "ingredient 9" in third.text and "That is everything you need." in third.text
+    assert navigate(s, rec, "next").text == "Step 1: Wash dal."
+
+
+def test_short_ingredient_list_stays_in_one_part():
+    s, rec = Session(), _long_recipe(4)
+    navigate(s, rec, "start")
+    text = navigate(s, rec, "next").text
+    assert text.startswith("You will need:") and "part" not in text
+    assert navigate(s, rec, "next").text == "Step 1: Wash dal."
+
+
+def test_previous_walks_back_through_ingredient_parts():
+    s, rec = Session(), _long_recipe(9)
+    navigate(s, rec, "start")
+    for _ in range(4):
+        navigate(s, rec, "next")  # now at step 1
+    back = navigate(s, rec, "previous")
+    assert "part 3 of 3" in back.text
+    assert "part 2 of 3" in navigate(s, rec, "previous").text
+    assert "part 1 of 3" in navigate(s, rec, "previous").text
+    assert navigate(s, rec, "previous").kind == "preconditions"
+
+
+def test_repeat_repeats_the_current_ingredient_part():
+    s, rec = Session(), _long_recipe(9)
+    navigate(s, rec, "start")
+    navigate(s, rec, "next")
+    second = navigate(s, rec, "next").text
+    assert navigate(s, rec, "repeat").text == second
+
+
+def test_starting_again_resets_to_the_first_part():
+    s, rec = Session(), _long_recipe(9)
+    navigate(s, rec, "start")
+    navigate(s, rec, "next")
+    navigate(s, rec, "next")
+    navigate(s, rec, "start")
+    assert "part 1 of 3" in navigate(s, rec, "next").text
