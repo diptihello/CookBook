@@ -6,7 +6,7 @@ from typing import Protocol
 import httpx
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile"  # override with GROQ_MODEL in .env
+DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"  # override with GROQ_MODEL in .env
 
 
 class LLMClient(Protocol):
