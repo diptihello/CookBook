@@ -105,8 +105,9 @@ def test_retrieve_adds_ingredients_and_preconditions_of_matched_recipe(monkeypat
     assert kinds == ["ingredients", "preconditions", "step"]
 
 
-def test_prompt_allows_proportional_scaling_but_not_substitutions():
+def test_prompt_allows_scaling_and_substitutes_the_recipe_names():
     llm = FakeLLM(json.dumps({"answer": "x", "chunk_ids": ["dal:step:2"]}))
     answer("q", HITS, "en", llm)
     system = llm.calls[0][0]
-    assert "in proportion" in system and "do not suggest substitutions" in system
+    assert "in proportion" in system
+    assert "names an alternative" in system and "Never suggest a substitute that the context does not name" in system
