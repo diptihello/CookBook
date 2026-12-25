@@ -47,3 +47,12 @@ Candidate free models (to verify, nothing tested yet):
 Risks: free Hindi and especially Marathi voices may sound robotic, and Whisper's Marathi accuracy may be weaker. Both are checked in Phase 7 and Phase 8 with real recordings, and the plan allows stopping there.
 
 No API key or paid account is needed. Sample recordings from the cook are still useful for the Hindi phase.
+
+## Voice as built in Phase 4 (2026-12-25)
+
+- Our own MCP server `voice_server` (run with `python -m voice_server.server`; the app starts it) offers two tools: `speech_to_text` and `text_to_speech`.
+- **Speech-to-text:** Groq's hosted Whisper (`whisper-large-v3-turbo`) on the free tier. It also supports Hindi and Marathi for later. A dish-name vocabulary hint is sent with every request.
+- **Text-to-speech:** Windows' built-in voices (Microsoft Zira, offline, free). Robotic but clear. A nicer English voice is available by accepting the terms for `canopylabs/orpheus-v1-english` at https://console.groq.com/playground?model=canopylabs%2Forpheus-v1-english and setting `VOICE_TTS=groq` in `.env`.
+- No existing MCP voice server was installed: the free hosted Whisper plus Windows voices needed no large downloads and no extra setup, so we kept our own small server.
+- **Not done yet:** Hindi and Marathi speech output (Windows has no Hindi or Marathi voice installed here), so those need a different engine in the extended goal.
+- **Phase 5 caution:** browsers only allow the microphone on `localhost` or on HTTPS pages. A phone opening `http://<pc-address>:8000` will not be allowed to record, so Phase 5 needs HTTPS (for example a tunnel or a local certificate).
