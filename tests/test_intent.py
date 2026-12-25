@@ -53,3 +53,27 @@ def test_naming_another_dish_while_cooking_switches_only_when_asking_to_make_it(
 def test_question_about_the_dish_being_cooked_stays_a_question():
     cooking = Session(recipe_id="dal-tadka")
     assert classify("can I use ghee in dal tadka", cooking, FakeLLM("QUESTION"), "Dal Tadka", ["dal-tadka"]).kind == "question"
+
+
+@pytest.mark.parametrize("text", [
+    "How much sugar goes into gajar halwa?", "Can I use brown rice for basmati rice?",
+    "Can I make dal tadka in an air fryer?", "I am cooking dal tadka for 8 people. How much toor dal?",
+    "How many calories are in gajar halwa?",
+])
+def test_a_question_about_a_named_dish_is_a_question_when_nothing_is_being_cooked(text):
+    from tests.conftest import ScriptedLLM
+    assert classify(text, Session(), ScriptedLLM(classify="FIND"), None, ["some-dish"]).kind == "question"
+
+
+@pytest.mark.parametrize("text", [
+    "Jeera rice", "I want dal tadka", "How do I make jeera rice?", "What is the recipe for gajar halwa?", "Let's cook aloo paratha",
+])
+def test_asking_to_cook_a_named_dish_finds_the_recipe(text):
+    from tests.conftest import ScriptedLLM
+    assert classify(text, Session(), ScriptedLLM(classify="QUESTION"), None, ["some-dish"]).kind == "find_recipe"
+
+
+def test_need_inside_a_question_does_not_start_the_recipe():
+    from tests.conftest import ScriptedLLM
+    for text in ["How much water do I need for basmati rice?", "What do I need to fry shankarpali?"]:
+        assert classify(text, Session(), ScriptedLLM(classify="FIND"), None, ["some-dish"]).kind == "question"

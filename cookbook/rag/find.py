@@ -51,7 +51,25 @@ def names_in_text(text: str, targets: list[TargetRecipe] = TARGET_RECIPES) -> li
     return ids
 
 
-def find_recipe_candidates(store, query_en: str, targets: list[TargetRecipe] = TARGET_RECIPES) -> list[tuple[str, str]]:
+VERIFY_SYSTEM = (
+    "A cook asked for something. These are the only dishes we have, numbered. Reply with the numbers of "
+    "the dishes she is actually asking to cook, separated by commas. Reply NONE if she is asking for a "
+    "different dish that is not in the list, or for something that is not a dish on the list."
+)
+
+
+def _verified(candidates: list[tuple[str, str]], query_en: str, llm: LLMClient) -> list[tuple[str, str]]:
+    """Similar-sounding is not enough (palak paneer is not paneer paratha): let a model confirm."""
+    menu = "\n".join(f"{i + 1}. {name}" for i, (_, name) in enumerate(candidates))
+    reply = llm.complete(VERIFY_SYSTEM, f"{menu}\n\nShe asked: {query_en}").strip().upper()
+    if reply.startswith("NONE"):
+        return []
+    picked = {int(n) for n in re.findall(r"\d+", reply) if 1 <= int(n) <= len(candidates)}
+    return [c for i, c in enumerate(candidates, start=1) if i in picked]
+
+
+def find_recipe_candidates(store, query_en: str, targets: list[TargetRecipe] = TARGET_RECIPES,
+                           verifier: LLMClient | None = None) -> list[tuple[str, str]]:
     """Which stored recipes might the cook mean? Returns up to 3 (recipe_id, dish name).
 
     Named dishes and aliases win. Otherwise the best semantic matches are offered, together
@@ -62,7 +80,9 @@ def find_recipe_candidates(store, query_en: str, targets: list[TargetRecipe] = T
 
     named = [rid for rid in names_in_text(query_en, targets) if rid in stored]
     if named:
-        return [(rid, names.get(rid, rid)) for rid in named[:3]]
+        found = [(rid, names.get(rid, rid)) for rid in named[:3]]
+        # "fried rice" contains "rice": let a model confirm that she means exactly these dishes.
+        return _verified(found, query_en, verifier) if verifier is not None else found
 
     best: dict[str, float] = {}
     for chunk, score in store.search(query_en, k=12):
@@ -73,7 +93,8 @@ def find_recipe_candidates(store, query_en: str, targets: list[TargetRecipe] = T
     top = ranked[0][1]
     close = [(rid, sc) for rid, sc in ranked if sc >= config.FIND_MIN_SCORE and top - sc <= config.FIND_CLOSE_DELTA]
     titles = dict(store.list_titles())
-    return [(rid, names.get(rid, titles.get(rid, rid))) for rid, _ in close[:3]]
+    found = [(rid, names.get(rid, titles.get(rid, rid))) for rid, _ in close[:3]]
+    return _verified(found, query_en, verifier) if verifier is not None else found
 
 
 CHOOSE_SYSTEM = (

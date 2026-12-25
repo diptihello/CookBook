@@ -57,3 +57,26 @@ def test_choose_falls_back_to_llm_then_none(store):
 def test_common_mishearings_still_find_the_right_dish(store):
     assert names(find_recipe_candidates(store, "how do I make jira rice")) == ["Jeera Rice"]
     assert names(find_recipe_candidates(store, "dal tarka please")) == ["Dal Tadka"]
+
+
+def test_a_similar_looking_dish_we_do_not_have_is_rejected_by_the_verifier(store, monkeypatch):
+    from cookbook import config
+    from tests.conftest import ScriptedLLM
+    monkeypatch.setattr(config, "FIND_MIN_SCORE", 0.0)
+    assert find_recipe_candidates(store, "palak paneer", verifier=ScriptedLLM(verify="NONE")) == []
+
+
+def test_the_verifier_keeps_only_the_dishes_it_confirms(store, monkeypatch):
+    from cookbook import config
+    from tests.conftest import ScriptedLLM
+    monkeypatch.setattr(config, "FIND_MIN_SCORE", 0.0)
+    monkeypatch.setattr(config, "FIND_CLOSE_DELTA", 1.0)
+    everything = find_recipe_candidates(store, "dal")
+    kept = find_recipe_candidates(store, "dal", verifier=ScriptedLLM(verify="1"))
+    assert len(everything) > 1 and kept == everything[:1]
+
+
+def test_a_name_inside_a_different_dish_is_rejected_by_the_verifier(store):
+    from tests.conftest import ScriptedLLM
+    assert find_recipe_candidates(store, "fried rice", verifier=ScriptedLLM(verify="NONE")) == []
+    assert [n for _, n in find_recipe_candidates(store, "jeera rice", verifier=ScriptedLLM())] == ["Jeera Rice"]

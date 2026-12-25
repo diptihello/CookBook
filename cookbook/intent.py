@@ -10,6 +10,10 @@ _NEXT = re.compile(r"^(?:ok(?:ay)?[, ]*)?(?:next(?: step| one)?|continue|go on|g
 _PREVIOUS = re.compile(r"^(?:go back|back|previous(?: step)?|last step|the step before|go to the previous(?: step)?)[.!? ]*$", re.I)
 _REPEAT = re.compile(r"^(?:repeat(?: that| it| the step)?|say (?:that|it) again|again|once more|pardon|what(?: did you say)?|come again)[.!? ]*$", re.I)
 _MAKE = re.compile(r"\b(make|makes|cook|cooking|prepare|recipe|teach|show me|want|let'?s|start)\b", re.I)
+_START = re.compile(
+    r"\b(?:recipe|teach me|show me|let'?s|how (?:do|can|would|should) (?:i|you|we) (?:make|cook|prepare)|how to (?:make|cook|prepare)"
+    r"|(?:want|wanna|like|need|going) to (?:make|cook|prepare))", re.I)
+_QUESTION = re.compile(r"^(?:how|what|which|can|could|does|do|is|are|should|why|when|where|will|would)\b", re.I)
 _GOTO = re.compile(r"^(?:go to |jump to |show |take me to |read )?step (?:number )?(\d+)[.!? ]*$", re.I)
 
 CLASSIFY_SYSTEM = (
@@ -26,6 +30,14 @@ class Intent:
     action: str | None = None
 
 
+def _wants_recipe(text: str) -> bool:
+    """She named a dish and nothing is being cooked: is she asking to cook it, or asking about it?
+    "How much sugar for gajar halwa?" is a question; "I want gajar halwa" or just "gajar halwa" is a request."""
+    if _START.search(text):
+        return True
+    return not (_QUESTION.match(text) or text.endswith("?"))
+
+
 def classify(text_en: str, session: Session, llm: LLMClient, current_dish: str | None = None,
              named_recipe_ids: list[str] | None = None) -> Intent:
     text = text_en.strip()
@@ -40,7 +52,9 @@ def classify(text_en: str, session: Session, llm: LLMClient, current_dish: str |
         return Intent("navigate", f"goto:{int(goto.group(1))}")
     # She named a dish we have. Do not leave that to a small model.
     named = named_recipe_ids or []
-    if named and (session.recipe_id is None or (session.recipe_id not in named and _MAKE.search(text))):
+    if named and session.recipe_id is None:
+        return Intent("find_recipe" if _wants_recipe(text) else "question")
+    if named and session.recipe_id is not None and session.recipe_id not in named and _MAKE.search(text):
         return Intent("find_recipe")
     hint = f"(She is currently cooking: {current_dish}.)\n" if current_dish else ""
     reply = llm.complete(CLASSIFY_SYSTEM, hint + text).strip().upper()

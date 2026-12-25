@@ -67,7 +67,7 @@ class Assistant:
             return Reply(result.text, known=known, kind="navigate", **self._where(session_id))
 
         if intent.kind == "find_recipe":
-            candidates = find_recipe_candidates(self.store, text)
+            candidates = find_recipe_candidates(self.store, text, verifier=self.light_llm)
             if not candidates:
                 return Reply(self._not_found(), known=False, kind="not_found", **self._where(session_id))
             if len(candidates) > 1:
@@ -76,9 +76,10 @@ class Assistant:
             return self._start(session_id, candidates[0][0])
 
         result = self._answer_question(text, session.recipe_id, lang)
-        if not result.known and session.recipe_id is None:
+        if not result.known and session.recipe_id is None and not named:
             # Maybe she was asking for a dish loosely ("how do I make dal?"): offer matching recipes.
-            candidates = find_recipe_candidates(self.store, text)
+            # Not when she named a dish: then she asked about it, and "I don't know" is the honest reply.
+            candidates = find_recipe_candidates(self.store, text, verifier=self.light_llm)
             if len(candidates) > 1:
                 session.pending_candidates = candidates
                 return Reply(self._which(candidates), kind="ask_which", **self._where(session_id))
