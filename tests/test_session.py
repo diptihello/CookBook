@@ -88,3 +88,12 @@ def test_start_clears_pending_candidates_and_session_store_is_per_id():
     navigate(a, _recipe(), "start")
     assert a.pending_candidates == []
     assert store.get("a") is a and store.get("b") is not a
+
+
+def test_ingredients_are_spoken_without_doubled_brackets():
+    rec = _recipe()
+    rec.ingredients = ["1 cup dal ((split pigeon peas))", "salt (to taste)"]
+    s = Session()
+    navigate(s, rec, "start")
+    text = navigate(s, rec, "next").text
+    assert "((" not in text and "))" not in text and "1 cup dal (split pigeon peas)" in text

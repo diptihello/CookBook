@@ -13,7 +13,8 @@ _GOTO = re.compile(r"^(?:go to |jump to |show |take me to |read )?step (?:number
 
 CLASSIFY_SYSTEM = (
     "Decide what a home cook wants. Reply with exactly one word: "
-    "FIND if she is asking for or naming a dish or recipe to cook, "
+    "FIND if she is asking for or naming a dish or recipe to cook, including a dish different "
+    "from the one she is already cooking, "
     "otherwise QUESTION (a question about cooking, an ingredient or a quantity)."
 )
 
@@ -24,7 +25,7 @@ class Intent:
     action: str | None = None
 
 
-def classify(text_en: str, session: Session, llm: LLMClient) -> Intent:
+def classify(text_en: str, session: Session, llm: LLMClient, current_dish: str | None = None) -> Intent:
     text = text_en.strip()
     if _NEXT.match(text):
         return Intent("navigate", "next")
@@ -35,5 +36,6 @@ def classify(text_en: str, session: Session, llm: LLMClient) -> Intent:
     goto = _GOTO.match(text)
     if goto:
         return Intent("navigate", f"goto:{int(goto.group(1))}")
-    reply = llm.complete(CLASSIFY_SYSTEM, text).strip().upper()
+    hint = f"(She is currently cooking: {current_dish}.)\n" if current_dish else ""
+    reply = llm.complete(CLASSIFY_SYSTEM, hint + text).strip().upper()
     return Intent("find_recipe") if reply.startswith("FIND") else Intent("question")

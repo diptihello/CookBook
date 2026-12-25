@@ -3,14 +3,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from cookbook.config import UNKNOWN_MESSAGES
+from cookbook.ingest.chunk import chunk_recipe
 from cookbook.intent import classify
-from cookbook.llm import LLMClient
+from cookbook.llm import LLMClient, LLMError
 from cookbook.rag.answer import answer
 from cookbook.rag.find import choose_recipe, display_names, find_recipe_candidates
 from cookbook.rag.retrieve import retrieve
 from cookbook.session import SessionStore, navigate
 
 DIDNT_CATCH = "Sorry, I didn't catch that. Please say it again."
+TROUBLE = "Sorry, I'm having trouble right now. Please try again in a moment."
 
 
 @dataclass
@@ -26,11 +28,21 @@ class Reply:
 class Assistant:
     """One turn of conversation: text in, text out. Voice and web pages sit around this."""
 
-    def __init__(self, store, llm: LLMClient, sessions: SessionStore | None = None) -> None:
+    def __init__(self, store, llm: LLMClient, sessions: SessionStore | None = None,
+                 light_llm: LLMClient | None = None) -> None:
+        # light_llm handles the quick calls (what does she want? which dish?) so they
+        # do not use up the main model's rate limit.
         self.store, self.llm = store, llm
+        self.light_llm = light_llm or llm
         self.sessions = sessions or SessionStore()
 
     def handle(self, session_id: str, text: str, lang: str = "en") -> Reply:
+        try:
+            return self._handle(session_id, text, lang)
+        except LLMError:
+            return Reply(TROUBLE, known=False, kind="error", **self._where(session_id))
+
+    def _handle(self, session_id: str, text: str, lang: str) -> Reply:
         text = (text or "").strip()
         if not text:
             return Reply(DIDNT_CATCH, kind="repeat_request", **self._where(session_id))
@@ -38,12 +50,13 @@ class Assistant:
         session = self.sessions.get(session_id)
 
         if session.pending_candidates:
-            chosen = choose_recipe(session.pending_candidates, text, self.llm)
+            chosen = choose_recipe(session.pending_candidates, text, self.light_llm)
             if chosen is None:
                 return Reply(self._which(session.pending_candidates), kind="ask_which", **self._where(session_id))
             return self._start(session_id, chosen)
 
-        intent = classify(text, session, self.llm)
+        current = self.store.get_recipe(session.recipe_id) if session.recipe_id else None
+        intent = classify(text, session, self.light_llm, self._name(current) if current else None)
 
         if intent.kind == "navigate":
             recipe = self.store.get_recipe(session.recipe_id) if session.recipe_id else None
@@ -60,23 +73,37 @@ class Assistant:
                 return Reply(self._which(candidates), kind="ask_which", **self._where(session_id))
             return self._start(session_id, candidates[0][0])
 
-        hits = retrieve(self.store, text, recipe_id=session.recipe_id)
-        result = answer(text, hits, lang, self.llm)
+        result = self._answer_question(text, session.recipe_id, lang)
         return Reply(result.text, known=result.known, kind="answer", **self._where(session_id))
+
+    def _answer_question(self, text: str, recipe_id: str | None, lang: str):
+        """While cooking, give the model the whole current recipe (short questions like
+        "how many whistles?" match poorly in search). If it cannot answer, search every recipe."""
+        recipe = self.store.get_recipe(recipe_id) if recipe_id else None
+        if recipe is not None:
+            hits = [(c, 1.0) for c in chunk_recipe(recipe) if c.kind != "overview"]
+            result = answer(text, hits, lang, self.llm)
+            if result.known:
+                return result
+        return answer(text, retrieve(self.store, text), lang, self.llm)
 
     def _start(self, session_id: str, recipe_id: str) -> Reply:
         session = self.sessions.get(session_id)
         recipe = self.store.get_recipe(recipe_id)
         result = navigate(session, recipe, "start")
-        intro = f"Let's make {recipe.title}. " if recipe else ""
+        intro = f"Let's make {self._name(recipe)}. " if recipe else ""
         return Reply(intro + (result.text or ""), kind="navigate", **self._where(session_id))
 
     def _where(self, session_id: str) -> dict:
         session = self.sessions.get(session_id)
         recipe = self.store.get_recipe(session.recipe_id) if session.recipe_id else None
-        return {"recipe": recipe.title if recipe else None,
+        return {"recipe": self._name(recipe) if recipe else None,
                 "stage": session.stage if recipe else None,
                 "step": session.step if recipe else 0}
+
+    @staticmethod
+    def _name(recipe) -> str:
+        return display_names().get(recipe.id, recipe.title)
 
     @staticmethod
     def _which(candidates: list[tuple[str, str]]) -> str:

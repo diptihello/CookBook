@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from cookbook.models import Recipe
@@ -36,8 +37,14 @@ def _preconditions_text(recipe: Recipe) -> str:
     return "Before you start. " + " ".join(p if p.endswith((".", "!", "?")) else p + "." for p in recipe.preconditions)
 
 
+def _tidy(text: str) -> str:
+    """Pages often have doubled brackets like '((optional))'. Say them once."""
+    text = re.sub(r"\(\(+", "(", text)
+    return re.sub(r"\)\)+", ")", text)
+
+
 def _ingredients_text(recipe: Recipe) -> str:
-    return "You will need: " + "; ".join(recipe.ingredients) + "."
+    return "You will need: " + "; ".join(_tidy(i) for i in recipe.ingredients) + "."
 
 
 def _step_text(recipe: Recipe, number: int) -> str:

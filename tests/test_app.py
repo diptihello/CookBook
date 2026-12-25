@@ -12,7 +12,7 @@ def _client(store):
 def test_chat_returns_reply_and_progress(store):
     c = _client(store)
     body = c.post("/chat", json={"session_id": "s", "text": "dal tadka"}).json()
-    assert body["known"] is True and body["recipe"] == "Dal Tadka Recipe" and body["stage"] == "preconditions"
+    assert body["known"] is True and body["recipe"] == "Dal Tadka" and body["stage"] == "preconditions"
     body = c.post("/chat", json={"session_id": "s", "text": "next"}).json()
     assert body["stage"] == "ingredients" and body["reply_text"].startswith("You will need")
 

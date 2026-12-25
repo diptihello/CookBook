@@ -32,3 +32,25 @@ def test_missing_key_raises(monkeypatch):
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     with pytest.raises(LLMError):
         GroqLLM()
+
+
+def test_rate_limit_is_retried_after_waiting():
+    calls = {"n": 0}
+    waits = []
+
+    def handler(request):
+        calls["n"] += 1
+        if calls["n"] < 3:
+            return httpx.Response(429, headers={"retry-after": "2"}, text="slow down")
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+    llm = GroqLLM(api_key="k", client=_client(handler), sleep=waits.append)
+    assert llm.complete("s", "u") == "ok"
+    assert calls["n"] == 3 and waits == [2.0, 2.0]
+
+
+def test_rate_limit_gives_up_after_retries():
+    llm = GroqLLM(api_key="k", max_retries=2, sleep=lambda s: None,
+                  client=_client(lambda r: httpx.Response(429, text="no")))
+    with pytest.raises(LLMError):
+        llm.complete("s", "u")

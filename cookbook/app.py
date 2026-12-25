@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -46,10 +47,10 @@ def build_default_app() -> FastAPI:
     """The real app: stored recipes plus Groq. Started with `uvicorn cookbook.app:app`."""
     from cookbook.config import DATA_DIR, load_env
     from cookbook.ingest.store import RecipeStore
-    from cookbook.llm import GroqLLM
+    from cookbook.llm import LIGHT_GROQ_MODEL, GroqLLM
 
     load_env()
-    return create_app(Assistant(RecipeStore(DATA_DIR), GroqLLM()))
+    return create_app(Assistant(RecipeStore(DATA_DIR), GroqLLM(), light_llm=GroqLLM(model=os.environ.get("GROQ_LIGHT_MODEL") or LIGHT_GROQ_MODEL)))
 
 
 def __getattr__(name: str):

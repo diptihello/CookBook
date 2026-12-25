@@ -32,7 +32,7 @@ def test_find_recipe_multiple_matches_asks_which_one_then_resolves(store):
     r = a.handle("s", "jeera rice and dal tadka")
     assert r.kind == "ask_which" and "Jeera Rice or Dal Tadka" in r.text
     r = a.handle("s", "the second one")
-    assert "Dal Tadka" in r.text and r.recipe == "Dal Tadka Recipe"
+    assert "Dal Tadka" in r.text and r.recipe == "Dal Tadka"
     assert a.handle("s", "next").text.startswith("You will need")
 
 
@@ -79,7 +79,7 @@ def test_question_while_cooking_is_limited_to_current_recipe(store):
     a.handle("s", "gajar halwa")
     llm.classify_reply = "QUESTION"
     r = a.handle("s", "sugar amount")
-    assert r.known is True and r.kind == "answer" and r.recipe == "Gajar Halwa Recipe"
+    assert r.known is True and r.kind == "answer" and r.recipe == "Gajar Halwa"
 
 
 def test_sessions_are_independent(store):
@@ -87,3 +87,60 @@ def test_sessions_are_independent(store):
     a.handle("one", "dal tadka")
     r = a.handle("two", "next")
     assert r.known is False  # session two has no recipe yet
+
+
+def test_short_question_while_cooking_sees_the_whole_recipe(store):
+    # "whistles" matches no chunk well, but the whole current recipe is given to the model.
+    llm = ScriptedLLM(classify="FIND")
+    a = Assistant(store, llm)
+    a.handle("s", "tur dal fry")
+    llm.classify_reply = "QUESTION"
+    r = a.handle("s", "how many whistles")
+    assert r.known is True and r.recipe == "Tur Dal Fry"
+
+
+def test_question_falls_back_to_all_recipes_when_current_one_cannot_answer(store):
+    class PickyLLM(ScriptedLLM):
+        def complete(self, system, user):
+            if "Gajar Halwa" in user and "[" in user and "Recipe context" in user and "Jeera" not in user:
+                return "UNKNOWN"
+            return super().complete(system, user)
+
+    llm = PickyLLM(classify="FIND")
+    a = Assistant(store, llm)
+    a.handle("s", "gajar halwa")
+    llm.classify_reply = "QUESTION"
+    r = a.handle("s", "jeera rice cumin")
+    assert r.known is True
+
+
+def test_model_trouble_gives_a_friendly_reply_not_a_crash(store):
+    from cookbook.llm import LLMError
+
+    class Broken:
+        def complete(self, system, user):
+            raise LLMError("rate limited")
+
+    r = Assistant(store, Broken()).handle("s", "how do I make dal tadka")
+    assert r.kind == "error" and r.known is False and "try again" in r.text
+
+
+def test_current_dish_is_told_to_the_classifier(store):
+    seen = []
+
+    class Spy(ScriptedLLM):
+        def complete(self, system, user):
+            if system.startswith("Decide"):
+                seen.append(user)
+            return super().complete(system, user)
+
+    a = Assistant(store, Spy(classify="FIND"))
+    a.handle("s", "dal tadka")
+    a.handle("s", "how do I cook jeera rice and not dal")
+    assert any("currently cooking: Dal Tadka" in u for u in seen)
+
+
+def test_light_model_does_the_quick_calls(store):
+    main, light = ScriptedLLM(), ScriptedLLM(classify="FIND")
+    Assistant(store, main, light_llm=light).handle("s", "dal tadka please")
+    assert light.calls and not main.calls
