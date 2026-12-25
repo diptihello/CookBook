@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import os
 import sys
 from pathlib import Path
 from typing import Protocol
@@ -21,10 +22,17 @@ class Voice(Protocol):
     async def speak(self, text: str, lang: str) -> bytes: ...
 
 
+VOICE_SETTINGS = ("GROQ_API_KEY", "VOICE_TTS", "GROQ_STT_MODEL", "GROQ_TTS_MODEL", "GROQ_TTS_VOICE", "VOICE_SAPI_RATE")
+
+
 def default_server() -> StdioServerParameters:
-    """Start our own voice server with the same Python that runs the app."""
+    """Start our own voice server with the same Python that runs the app.
+
+    The MCP client only hands a child process a few safe variables, so the voice settings are passed on
+    by name. On a host such as Render they come from the dashboard, not from a .env file."""
+    env = {name: os.environ[name] for name in VOICE_SETTINGS if os.environ.get(name)}
     return StdioServerParameters(command=sys.executable, args=["-m", "voice_server.server"],
-                                 cwd=str(PROJECT_ROOT))
+                                 cwd=str(PROJECT_ROOT), env=env)
 
 
 def dish_vocabulary() -> str:

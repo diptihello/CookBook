@@ -88,3 +88,13 @@ async def test_custom_vocabulary_is_used(stub_engines):
     async with McpVoice(server=server.mcp, vocabulary="only these words") as voice:
         await voice.transcribe(b"x", "a.webm", "en")
     assert stub_engines["prompt"] == "only these words"
+
+
+def test_voice_settings_reach_the_voice_server_process(monkeypatch):
+    from cookbook.voice import default_server
+    monkeypatch.setenv("GROQ_API_KEY", "k-from-dashboard")
+    monkeypatch.setenv("VOICE_TTS", "groq")
+    monkeypatch.delenv("GROQ_TTS_VOICE", raising=False)
+    env = default_server().env
+    assert env["GROQ_API_KEY"] == "k-from-dashboard" and env["VOICE_TTS"] == "groq"
+    assert "GROQ_TTS_VOICE" not in env
