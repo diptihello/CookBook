@@ -7,6 +7,11 @@ UNKNOWN_MESSAGES: dict[str, str] = {
 # Minimum similarity (0 to 1) for a retrieved chunk to count. Tuned in Phase 6.
 MIN_SCORE: float = 0.35
 
+# When the cook names a dish loosely ("dal"), a recipe must score at least this to be offered,
+# and recipes within FIND_CLOSE_DELTA of the best one are offered together as a choice.
+FIND_MIN_SCORE: float = 0.5
+FIND_CLOSE_DELTA: float = 0.08
+
 DATA_DIR = "data"
 
 

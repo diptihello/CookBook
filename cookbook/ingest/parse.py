@@ -138,3 +138,8 @@ def _preconditions(node: dict, servings: str | None) -> list[str]:
 def _slug(url: str) -> str:
     path = urlparse(url).path.strip("/")
     return re.sub(r"[^a-z0-9]+", "-", path.lower()).strip("-") or "recipe"
+
+
+def recipe_id_for_url(url: str) -> str:
+    """The id a recipe gets from its page URL (used to link targets to stored recipes)."""
+    return _slug(url)
