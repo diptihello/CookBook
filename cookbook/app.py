@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import os
 from urllib.parse import parse_qs
@@ -79,7 +80,8 @@ def resolve_access_code(environ=None) -> str | None:
 
 def create_app(assistant: Assistant, voice: Voice | None = None, access_code: str | None = None,
                limiter: auth.FailureLimiter | None = None,
-               global_limiter: auth.FailureLimiter | None = None) -> FastAPI:
+               global_limiter: auth.FailureLimiter | None = None,
+               failure_delay: float = auth.FAILURE_DELAY_SECONDS) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         if voice is not None and hasattr(voice, "__aenter__"):
@@ -127,12 +129,15 @@ def create_app(assistant: Assistant, voice: Voice | None = None, access_code: st
         if body is None:
             return _login_page("That request was too large.", 413)
         attempt = parse_qs(body.decode("utf-8", "replace")).get("code", [""])[0]
-        # No await from here to the end of the checks, so parallel guesses cannot slip past the limit.
-        if limiter.blocked(who) or global_limiter.blocked("*"):
-            return _login_page("Too many wrong tries. Please wait a few minutes.", 429)
+        # A correct code always gets in, so strangers cannot lock the owner out. Wrong guesses are
+        # slowed down (and refused outright during a flood). No await between check and recording.
         if not auth.code_matches(access_code, attempt):
             limiter.record_failure(who)
             global_limiter.record_failure("*")
+            flooded = limiter.blocked(who) or global_limiter.blocked("*")
+            await asyncio.sleep(failure_delay)
+            if flooded:
+                return _login_page("Too many wrong tries. Please wait a few minutes.", 429)
             return _login_page("That code is not right. Please try again.", 401)
         limiter.reset(who)
         response = RedirectResponse("/", status_code=303)
@@ -183,6 +188,15 @@ def create_app(assistant: Assistant, voice: Voice | None = None, access_code: st
     @app.get("/")
     def index() -> FileResponse:
         return FileResponse(WEB_DIR / "index.html")
+
+    # Registered last, so it is the outermost layer and also marks the refused (401) answers.
+    @app.middleware("http")
+    async def add_launch_id(request: Request, call_next):
+        response = await call_next(request)
+        launch_id = os.environ.get("LAUNCH_ID")
+        if launch_id:
+            response.headers["X-Launch-Id"] = launch_id  # identifies this run; not a secret
+        return response
 
     app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
     return app

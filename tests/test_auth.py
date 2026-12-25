@@ -9,7 +9,7 @@ CODE = "tomato-42"
 
 
 def _client(store, code=CODE):
-    app = create_app(Assistant(store, ScriptedLLM(classify="FIND")), access_code=code)
+    app = create_app(Assistant(store, ScriptedLLM(classify="FIND")), access_code=code, failure_delay=0)
     return TestClient(app, follow_redirects=False)
 
 
@@ -64,12 +64,26 @@ def test_cookie_is_secure_behind_https_and_httponly(store):
     assert "httponly" in header and "secure" in header and "samesite=lax" in header
 
 
-def test_too_many_wrong_codes_are_blocked_even_for_the_right_code(store):
+def test_a_flood_of_wrong_codes_never_locks_out_the_right_code(store):
     c = _client(store)
-    for _ in range(auth.MAX_FAILURES):
+    for _ in range(auth.MAX_FAILURES - 1):
         assert c.post("/login", data={"code": "wrong"}).status_code == 401
-    blocked = c.post("/login", data={"code": CODE})
-    assert blocked.status_code == 429 and auth.COOKIE_NAME not in blocked.cookies
+    assert c.post("/login", data={"code": "wrong"}).status_code == 429  # flood: wrong guesses refused
+    assert c.post("/login", data={"code": "wrong"}).status_code == 429
+    good = c.post("/login", data={"code": CODE})
+    assert good.status_code == 303 and auth.COOKIE_NAME in good.cookies  # the owner still gets in
+
+
+def test_wrong_codes_are_slowed_down(store):
+    import time
+    app = create_app(Assistant(store, ScriptedLLM()), access_code=CODE, failure_delay=0.3)
+    c = TestClient(app, follow_redirects=False)
+    t = time.monotonic()
+    c.post("/login", data={"code": "wrong"})
+    assert time.monotonic() - t >= 0.3
+    t = time.monotonic()
+    assert c.post("/login", data={"code": CODE}).status_code == 303
+    assert time.monotonic() - t < 0.3  # the right code is not delayed
 
 
 def test_limiter_forgets_old_failures_and_resets_on_success():
@@ -122,11 +136,12 @@ def test_oversized_login_body_is_refused(store):
 def test_failures_from_all_addresses_share_a_global_limit(store):
     app = create_app(Assistant(store, ScriptedLLM()), access_code=CODE,
                      limiter=auth.FailureLimiter(max_failures=1000),
-                     global_limiter=auth.FailureLimiter(max_failures=3))
+                     global_limiter=auth.FailureLimiter(max_failures=3), failure_delay=0)
     c = TestClient(app, follow_redirects=False)
-    for _ in range(3):
+    for _ in range(2):
         assert c.post("/login", data={"code": "bad"}).status_code == 401
-    assert c.post("/login", data={"code": CODE}).status_code == 429
+    assert c.post("/login", data={"code": "bad"}).status_code == 429
+    assert c.post("/login", data={"code": CODE}).status_code == 303
 
 
 def test_resolve_access_code_trims_and_treats_blank_as_none():
@@ -146,3 +161,11 @@ def test_required_access_code_must_be_present_and_long_enough():
             resolve_access_code(env)
     assert resolve_access_code({"REQUIRE_ACCESS_CODE": "1", "APP_ACCESS_CODE": "a-long-enough-code"}) == "a-long-enough-code"
     assert resolve_access_code({"APP_ACCESS_CODE": "short"}) == "short"  # local use: only warned about in the docs
+
+
+def test_launch_id_header_identifies_this_run(store, monkeypatch):
+    monkeypatch.setenv("LAUNCH_ID", "abc123")
+    c = _client(store)
+    assert c.get("/capabilities").headers["x-launch-id"] == "abc123"  # even on the 401
+    monkeypatch.delenv("LAUNCH_ID")
+    assert "x-launch-id" not in c.get("/capabilities").headers

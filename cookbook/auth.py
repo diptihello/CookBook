@@ -10,6 +10,7 @@ COOKIE_MAX_AGE = 30 * 24 * 3600
 MAX_FAILURES = 10
 GLOBAL_MAX_FAILURES = 30  # across all addresses together
 MIN_CODE_LENGTH = 10
+FAILURE_DELAY_SECONDS = 1.0  # every wrong guess waits this long before it is answered
 WINDOW_SECONDS = 600
 
 # Open without a code: the manifest, icons and the login page itself.
