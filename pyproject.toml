@@ -1,0 +1,20 @@
+[project]
+name = "cookbook"
+version = "0.1.0"
+description = "Voice recipe assistant grounded in a small library of recipes"
+requires-python = ">=3.11"
+dependencies = [
+  "httpx",
+  "beautifulsoup4",
+  "chromadb",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["cookbook*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["live: needs network or API keys"]
