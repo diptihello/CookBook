@@ -79,6 +79,34 @@ def test_retrieve_drops_hits_below_min_score(monkeypatch):
         def search(self, query, k=5, recipe_id=None):
             return [(HITS[0][0], 0.9), (HITS[1][0], 0.2)]
 
+        def get_recipe(self, rid):
+            return None
+
     monkeypatch.setattr(config, "MIN_SCORE", 0.35)
     result = retrieve(Store(), "q")
     assert [c.id for c, _ in result] == ["dal:step:2"]
+
+
+def test_retrieve_adds_ingredients_and_preconditions_of_matched_recipe(monkeypatch):
+    from cookbook.models import Recipe
+
+    recipe = Recipe(id="dal", title="Dal", source_url="u", preconditions=["Serves: 4"],
+                    ingredients=["1 cup dal"], steps=["Cook."])
+
+    class Store:
+        def search(self, query, k=5, recipe_id=None):
+            return [(HITS[0][0], 0.9)]  # only a step matched
+
+        def get_recipe(self, rid):
+            return recipe
+
+    monkeypatch.setattr(config, "MIN_SCORE", 0.35)
+    kinds = sorted(c.kind for c, _ in retrieve(Store(), "q"))
+    assert kinds == ["ingredients", "preconditions", "step"]
+
+
+def test_prompt_allows_proportional_scaling_but_not_substitutions():
+    llm = FakeLLM(json.dumps({"answer": "x", "chunk_ids": ["dal:step:2"]}))
+    answer("q", HITS, "en", llm)
+    system = llm.calls[0][0]
+    assert "in proportion" in system and "do not suggest substitutions" in system

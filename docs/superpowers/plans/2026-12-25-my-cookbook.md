@@ -20,6 +20,7 @@
 - Answers come only from retrieved recipe text. Unsupported answers become the fixed "I don't know" message.
 - Fixed "I don't know" messages: `en` "I don't know. This is not in my recipes.", `hi` "मुझे नहीं पता, यह मेरी रेसिपी में नहीं है।", `mr` "मला माहीत नाही, हे माझ्या रेसिपीमध्ये नाही."
 - A recipe is split into three parts and always told in this order: **1. Pre-conditions** (what to do or have ready before cooking: soaking, marinating, prep and cook time, servings, tools), **2. Ingredients**, **3. Steps**. The app moves from one part to the next only when the cook says "next" (or "ready"/"continue"). If a recipe has no pre-conditions, the app says "No special preparation needed" and moves on.
+- Quantities may be scaled **in proportion** using amounts stated in the recipe (for example "for 2 kg carrots" or "for 8 people"). Unit conversion is only g/kg and ml/l. No weight-to-volume conversion, no substitutions, no scaling when the base amount is not in the recipe.
 - One step per spoken reply, short sentences. Text is always shown with the audio.
 - Secrets (API keys) come from environment variables, never committed.
 - Package name: `cookbook`. Tests in `tests/`, run with `pytest`.
@@ -270,7 +271,7 @@ tests/
 **Files:**
 - Create: `tests/eval/unknown_questions.json`, `tests/eval/test_unknown_eval.py`
 
-- [ ] **Step 1: Write the eval set.** At least 30 questions the library cannot answer (any dish outside the 10, such as biryani, weather, questions about quantities not in the recipe, opinions), in English now (add the Hindi set in Phase 7 and the Marathi set in Phase 8), plus 15 answerable questions about the 10 stored recipes, each with the expected recipe id.
+- [ ] **Step 1: Write the eval set.** At least 30 questions the library cannot answer (any dish outside the 10, such as biryani, weather, questions about quantities not in the recipe, opinions), in English now (add the Hindi set in Phase 7 and the Marathi set in Phase 8), plus 15 answerable questions about the 10 stored recipes, each with the expected recipe id, **including at least 6 scaling questions whose correct numbers are worked out by hand** (the model's arithmetic must match).
 - [ ] **Step 2: Write test** `test_every_unknown_question_gets_fixed_message` (needs real LLM and store, marked `@pytest.mark.live`, skipped without `ANTHROPIC_API_KEY`) and `test_answerable_questions_retrieve_expected_recipe` (retrieval only, top-5).
 - [ ] **Step 3: Run** `pytest tests/eval -m live -v`. Tune `MIN_SCORE` until all unknown questions pass and at least 90 percent of answerable ones retrieve the expected recipe. Record the chosen value and results in `DESIGN_SPEC.md`.
 - [ ] **Step 4: Commit** `test: no-hallucination evaluation and tuned threshold`
