@@ -11,6 +11,7 @@ dependencies = [
   "fastapi",
   "uvicorn",
   "mcp>=2",
+  "python-multipart",
 ]
 
 [project.optional-dependencies]

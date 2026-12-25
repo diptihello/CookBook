@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>My CookBook</title>
+<meta name="theme-color" content="#c2410c">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CookBook">
 <style>
   :root { --bg:#fffaf3; --card:#ffffff; --ink:#2b2118; --muted:#7a6a5b; --accent:#c2410c; --accent-ink:#ffffff; --line:#eadfce; --me:#ffe8d1; }
   @media (prefers-color-scheme: dark) {
@@ -108,7 +115,21 @@
 
   // ---- Voice: tap to talk, tap again to send ----
   const mic = document.getElementById("mic");
-  let recorder = null, chunks = [], player = null;
+  let recorder = null, chunks = [];
+  const player = new Audio();
+  const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+  function unlockAudio() {
+    // Phones only allow sound that was started by a tap, so start a silent clip on the tap.
+    try { player.src = SILENCE; player.play().catch(() => {}); } catch (e) {}
+  }
+
+  // Keep the screen on while cooking, when the phone allows it.
+  let wakeLock = null;
+  async function keepAwake() {
+    try { if ("wakeLock" in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", () => { wakeLock = null; }); } } catch (e) {}
+  }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { keepAwake(); } });
+  document.addEventListener("click", keepAwake, { once: true });
 
   function pickMimeType() {
     const options = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
@@ -116,7 +137,8 @@
   }
 
   async function startRecording() {
-    if (player) { player.pause(); }
+    player.pause();
+    unlockAudio();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mimeType = pickMimeType();
@@ -149,7 +171,7 @@
       add(data.reply_text, data.known ? "" : "unknown");
       showStatus(data);
       if (data.audio_b64) {
-        player = new Audio("data:" + data.audio_mime + ";base64," + data.audio_b64);
+        player.src = "data:" + data.audio_mime + ";base64," + data.audio_b64;
         player.play().catch(() => {});
       }
     } catch (error) {
@@ -163,6 +185,8 @@
   mic.addEventListener("click", () => {
     if (recorder && recorder.state === "recording") { recorder.stop(); } else { startRecording(); }
   });
+
+  if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw.js").catch(() => {}); }
 
   fetch("/capabilities").then((r) => r.json()).then((c) => {
     if (c.voice && navigator.mediaDevices && window.MediaRecorder) { mic.classList.add("on"); }
