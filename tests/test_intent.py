@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 from cookbook.intent import classify
@@ -100,3 +102,10 @@ def test_polite_repeat_and_back_are_understood(said, action):
 @pytest.mark.parametrize("said", ["What do I add next?", "Next time can I use butter?", "How long until the next step?"])
 def test_questions_that_merely_mention_next_are_not_navigation(said):
     assert classify(said, Session(recipe_id="dal"), FakeLLM(), "Dal Tadka").kind == "question"
+
+
+def test_very_long_text_is_not_checked_as_a_command():
+    said = "next" + " now" * 30000 + " x"
+    started = time.perf_counter()
+    intent = classify(said, Session(recipe_id="dal"), FakeLLM(), "Dal Tadka")
+    assert intent.kind == "question" and time.perf_counter() - started < 1

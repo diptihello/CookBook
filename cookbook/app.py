@@ -11,7 +11,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from cookbook import auth
 from cookbook.assistant import Assistant
@@ -22,7 +22,7 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 class ChatRequest(BaseModel):
     session_id: str
-    text: str = ""
+    text: str = Field("", max_length=2000)
     lang: str = "en"
     speak: bool = False  # also send the reply as audio
 

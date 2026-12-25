@@ -23,8 +23,13 @@ _POLITE_START = re.compile(r"^(?:(?:ok|okay|alright|all right|yes|so|now|and|ple
 _POLITE_END = re.compile(r"(?: (?:please|now))+$", re.I)
 
 
+MAX_COMMAND_CHARS = 100  # no command is longer; also keeps the patterns quick on huge input
+
+
 def _command(pattern: re.Pattern, text: str) -> bool:
     """Is the whole utterance this command? Punctuation and words like "please" do not matter."""
+    if len(text) > MAX_COMMAND_CHARS:
+        return False
     words = " ".join(re.sub(r"[.,!?]", " ", text).split())
     return bool(pattern.match(words) or pattern.match(_POLITE_END.sub("", _POLITE_START.sub("", words))))
 

@@ -138,3 +138,7 @@ def test_ask_can_skip_server_speech_so_the_browser_reads_instead(store):
     voice = FakeVoice("how do I make dal tadka")
     body = _voice_client(store, voice).post("/ask?session_id=s&speak=false", content=b"x").json()
     assert body["recipe"] == "Dal Tadka" and body["audio_b64"] is None and voice.spoken == []
+
+
+def test_chat_rejects_oversized_text(store):
+    assert _client(store).post("/chat", json={"session_id": "s", "text": "a" * 2001}).status_code == 422
