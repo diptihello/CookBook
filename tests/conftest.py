@@ -81,3 +81,8 @@ def recipes():
 @pytest.fixture
 def store(recipes):
     return FakeStore(recipes)
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"

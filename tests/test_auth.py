@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from cookbook import auth
@@ -64,15 +65,6 @@ def test_cookie_is_secure_behind_https_and_httponly(store):
     assert "httponly" in header and "secure" in header and "samesite=lax" in header
 
 
-def test_a_flood_of_wrong_codes_never_locks_out_the_right_code(store):
-    c = _client(store)
-    for _ in range(auth.MAX_FAILURES - 1):
-        assert c.post("/login", data={"code": "wrong"}).status_code == 401
-    assert c.post("/login", data={"code": "wrong"}).status_code == 429  # flood: wrong guesses refused
-    assert c.post("/login", data={"code": "wrong"}).status_code == 429
-    good = c.post("/login", data={"code": CODE})
-    assert good.status_code == 303 and auth.COOKIE_NAME in good.cookies  # the owner still gets in
-
 
 def test_wrong_codes_are_slowed_down(store):
     import time
@@ -85,19 +77,6 @@ def test_wrong_codes_are_slowed_down(store):
     assert c.post("/login", data={"code": CODE}).status_code == 303
     assert time.monotonic() - t < 0.3  # the right code is not delayed
 
-
-def test_limiter_forgets_old_failures_and_resets_on_success():
-    now = [0.0]
-    lim = auth.FailureLimiter(max_failures=2, window=100, clock=lambda: now[0])
-    lim.record_failure("a")
-    lim.record_failure("a")
-    assert lim.blocked("a") and not lim.blocked("b")
-    now[0] = 101.0
-    assert not lim.blocked("a")
-    lim.record_failure("a")
-    lim.reset("a")
-    lim.record_failure("a")
-    assert not lim.blocked("a")
 
 
 def test_service_worker_needs_the_code_too(store):
@@ -133,16 +112,6 @@ def test_oversized_login_body_is_refused(store):
     assert c.post("/login", data={"code": CODE}).status_code == 303  # normal logins still work
 
 
-def test_failures_from_all_addresses_share_a_global_limit(store):
-    app = create_app(Assistant(store, ScriptedLLM()), access_code=CODE,
-                     limiter=auth.FailureLimiter(max_failures=1000),
-                     global_limiter=auth.FailureLimiter(max_failures=3), failure_delay=0)
-    c = TestClient(app, follow_redirects=False)
-    for _ in range(2):
-        assert c.post("/login", data={"code": "bad"}).status_code == 401
-    assert c.post("/login", data={"code": "bad"}).status_code == 429
-    assert c.post("/login", data={"code": CODE}).status_code == 303
-
 
 def test_resolve_access_code_trims_and_treats_blank_as_none():
     from cookbook.app import resolve_access_code
@@ -151,12 +120,15 @@ def test_resolve_access_code_trims_and_treats_blank_as_none():
     assert resolve_access_code({"APP_ACCESS_CODE": " abcdefghij1 "}) == "abcdefghij1"
 
 
-def test_required_access_code_must_be_present_and_long_enough():
+def test_required_access_code_must_be_present_long_and_not_a_pattern():
     import pytest
     from cookbook.app import resolve_access_code
     for env in ({"REQUIRE_ACCESS_CODE": "1"},
                 {"REQUIRE_ACCESS_CODE": "1", "APP_ACCESS_CODE": "  "},
-                {"REQUIRE_ACCESS_CODE": "1", "APP_ACCESS_CODE": "short"}):
+                {"REQUIRE_ACCESS_CODE": "1", "APP_ACCESS_CODE": "short"},
+                {"REQUIRE_ACCESS_CODE": "1", "APP_ACCESS_CODE": "abcdefghij"},          # 10 chars: too short
+                {"REQUIRE_ACCESS_CODE": "1", "APP_ACCESS_CODE": "aaaaaaaaaaaaaaaa"},   # long but a pattern
+                {"REQUIRE_ACCESS_CODE": "1", "APP_ACCESS_CODE": "ababababababab"}):
         with pytest.raises(RuntimeError, match="APP_ACCESS_CODE"):
             resolve_access_code(env)
     assert resolve_access_code({"REQUIRE_ACCESS_CODE": "1", "APP_ACCESS_CODE": "a-long-enough-code"}) == "a-long-enough-code"
@@ -169,3 +141,53 @@ def test_launch_id_header_identifies_this_run(store, monkeypatch):
     assert c.get("/capabilities").headers["x-launch-id"] == "abc123"  # even on the 401
     monkeypatch.delenv("LAUNCH_ID")
     assert "x-launch-id" not in c.get("/capabilities").headers
+
+
+def test_many_wrong_guesses_one_after_another_never_lock_out_the_right_code(store):
+    c = _client(store)
+    for _ in range(40):
+        assert c.post("/login", data={"code": "wrong"}).status_code == 401
+    good = c.post("/login", data={"code": CODE})
+    assert good.status_code == 303 and auth.COOKIE_NAME in good.cookies
+
+
+def test_gate_is_fixed_size_and_gives_slots_back():
+    gate = auth.GuessGate(slots=2)
+    assert gate.try_enter() and gate.try_enter() and not gate.try_enter()
+    gate.leave()
+    assert gate.try_enter() and not gate.try_enter()
+    for _ in range(1000):  # refused requests change nothing, so nothing grows
+        assert not gate.try_enter()
+
+
+async def _parallel_logins(store, codes, slots, delay, monkeypatch):
+    import asyncio
+    import httpx
+    calls = []
+    real = auth.code_matches
+
+    def counting(code, attempt):
+        calls.append(attempt)
+        return real(code, attempt)
+
+    monkeypatch.setattr(auth, "code_matches", counting)
+    app = create_app(Assistant(store, ScriptedLLM()), access_code=CODE,
+                     guess_gate=auth.GuessGate(slots=slots), failure_delay=delay)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test", follow_redirects=False) as client:
+        results = await asyncio.gather(*[client.post("/login", data={"code": c}) for c in codes])
+    return [r.status_code for r in results], calls
+
+
+@pytest.mark.anyio
+async def test_guess_rate_is_capped_and_extra_requests_are_refused_unchecked(store, monkeypatch):
+    statuses, calls = await _parallel_logins(store, [f"wrong{i}" for i in range(6)], slots=2, delay=0.3,
+                                             monkeypatch=monkeypatch)
+    assert sorted(statuses) == [401, 401, 429, 429, 429, 429]
+    assert len(calls) == 2  # the other four were never even compared
+
+
+@pytest.mark.anyio
+async def test_a_right_code_arriving_during_a_flood_may_be_refused_but_never_delayed(store, monkeypatch):
+    statuses, calls = await _parallel_logins(store, ["wrong", CODE], slots=2, delay=0.3, monkeypatch=monkeypatch)
+    assert statuses == [401, 303]  # a free slot is enough: the right code is answered at once

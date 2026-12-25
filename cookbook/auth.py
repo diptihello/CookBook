@@ -7,11 +7,10 @@ import time
 
 COOKIE_NAME = "cookbook_auth"
 COOKIE_MAX_AGE = 30 * 24 * 3600
-MAX_FAILURES = 10
-GLOBAL_MAX_FAILURES = 30  # across all addresses together
-MIN_CODE_LENGTH = 10
-FAILURE_DELAY_SECONDS = 1.0  # every wrong guess waits this long before it is answered
-WINDOW_SECONDS = 600
+MAX_PARALLEL_GUESSES = 2   # code checks allowed at once, across everybody
+MIN_CODE_LENGTH = 12
+MIN_DISTINCT_CHARACTERS = 8
+FAILURE_DELAY_SECONDS = 1.0  # a wrong guess holds its slot this long before it is answered
 
 # Open without a code: the manifest, icons and the login page itself.
 PUBLIC_PATHS = {"/login", "/manifest.webmanifest", "/static/icon-192.png", "/static/icon-512.png", "/static/icon.svg"}
@@ -52,24 +51,29 @@ def code_matches(code: str, attempt: str) -> bool:
     return hmac.compare_digest(hashlib.sha256(code.encode()).digest(), hashlib.sha256(attempt.encode()).digest())
 
 
-class FailureLimiter:
-    """Stops guessing: too many wrong codes from one address in a short time are refused."""
+def is_strong_enough(code: str) -> bool:
+    """Long enough and not a repeated pattern. (The best code is a random one.)"""
+    return len(code) >= MIN_CODE_LENGTH and len(set(code)) >= MIN_DISTINCT_CHARACTERS
 
-    def __init__(self, max_failures: int = MAX_FAILURES, window: int = WINDOW_SECONDS, clock=time.monotonic) -> None:
-        self.max_failures, self.window, self._clock = max_failures, window, clock
-        self._failures: dict[str, list[float]] = {}
 
-    def _recent(self, who: str) -> list[float]:
-        now = self._clock()
-        recent = [t for t in self._failures.get(who, []) if now - t < self.window]
-        self._failures[who] = recent
-        return recent
+class GuessGate:
+    """Caps how fast the access code can be guessed, using a fixed amount of memory.
 
-    def blocked(self, who: str) -> bool:
-        return len(self._recent(who)) >= self.max_failures
+    At most `slots` checks run at once and nobody waits in a queue: an extra request is refused
+    without looking at its code. A wrong guess keeps its slot for a moment, so guesses over the
+    whole app come to roughly slots / delay per second, however many addresses they come from.
+    Cookie holders never pass through here, so the owner's open sessions are not affected.
+    """
 
-    def record_failure(self, who: str) -> None:
-        self._recent(who).append(self._clock())
+    def __init__(self, slots: int = MAX_PARALLEL_GUESSES) -> None:
+        self._free = slots
 
-    def reset(self, who: str) -> None:
-        self._failures.pop(who, None)
+    def try_enter(self) -> bool:
+        # No await in here, so on the event loop this check-and-take cannot be interleaved.
+        if self._free > 0:
+            self._free -= 1
+            return True
+        return False
+
+    def leave(self) -> None:
+        self._free += 1

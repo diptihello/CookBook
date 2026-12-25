@@ -72,15 +72,15 @@ def resolve_access_code(environ=None) -> str | None:
     missing or weak code stops the app from starting, instead of silently running open."""
     env = os.environ if environ is None else environ
     code = (env.get("APP_ACCESS_CODE") or "").strip() or None
-    if env.get("REQUIRE_ACCESS_CODE") == "1" and (code is None or len(code) < auth.MIN_CODE_LENGTH):
-        raise RuntimeError(f"APP_ACCESS_CODE must be set to at least {auth.MIN_CODE_LENGTH} characters in .env "
-                           "before the app is shared. Refusing to start without it.")
+    if env.get("REQUIRE_ACCESS_CODE") == "1" and (code is None or not auth.is_strong_enough(code)):
+        raise RuntimeError(f"APP_ACCESS_CODE must be set in .env to a random code of at least "
+                           f"{auth.MIN_CODE_LENGTH} characters (with at least {auth.MIN_DISTINCT_CHARACTERS} "
+                           "different ones) before the app is shared. Refusing to start without it.")
     return code
 
 
 def create_app(assistant: Assistant, voice: Voice | None = None, access_code: str | None = None,
-               limiter: auth.FailureLimiter | None = None,
-               global_limiter: auth.FailureLimiter | None = None,
+               guess_gate: auth.GuessGate | None = None,
                failure_delay: float = auth.FAILURE_DELAY_SECONDS) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -91,9 +91,8 @@ def create_app(assistant: Assistant, voice: Voice | None = None, access_code: st
             yield
 
     app = FastAPI(title="My CookBook", lifespan=lifespan)
-    # Per-address limit, plus one limit across everybody: an address can be faked through a tunnel.
-    limiter = limiter or auth.FailureLimiter()
-    global_limiter = global_limiter or auth.FailureLimiter(max_failures=auth.GLOBAL_MAX_FAILURES)
+    # One cap on guessing for the whole app (addresses can be faked through a tunnel).
+    gate = guess_gate or auth.GuessGate()
 
     @app.middleware("http")
     async def reject_malformed_host(request: Request, call_next):
@@ -124,22 +123,18 @@ def create_app(assistant: Assistant, voice: Voice | None = None, access_code: st
     async def login(request: Request):
         if not access_code:
             return RedirectResponse("/", status_code=303)
-        who = request.client.host if request.client else "unknown"
         body = await _read_small_body(request, LOGIN_BODY_LIMIT)
         if body is None:
             return _login_page("That request was too large.", 413)
         attempt = parse_qs(body.decode("utf-8", "replace")).get("code", [""])[0]
-        # A correct code always gets in, so strangers cannot lock the owner out. Wrong guesses are
-        # slowed down (and refused outright during a flood). No await between check and recording.
-        if not auth.code_matches(access_code, attempt):
-            limiter.record_failure(who)
-            global_limiter.record_failure("*")
-            flooded = limiter.blocked(who) or global_limiter.blocked("*")
-            await asyncio.sleep(failure_delay)
-            if flooded:
-                return _login_page("Too many wrong tries. Please wait a few minutes.", 429)
-            return _login_page("That code is not right. Please try again.", 401)
-        limiter.reset(who)
+        if not gate.try_enter():  # too many checks already running: refuse without looking at the code
+            return _login_page("Too many tries at once. Please wait a moment and try again.", 429)
+        try:
+            if not auth.code_matches(access_code, attempt):
+                await asyncio.sleep(failure_delay)  # keeps the slot busy, which caps guesses per second
+                return _login_page("That code is not right. Please try again.", 401)
+        finally:
+            gate.leave()
         response = RedirectResponse("/", status_code=303)
         secure = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
         response.set_cookie(auth.COOKIE_NAME, auth.token_for(access_code), max_age=auth.COOKIE_MAX_AGE,
