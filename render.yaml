@@ -5,7 +5,7 @@ services:
   - type: web
     name: my-cookbook
     runtime: python
-    plan: starter
+    plan: free
     buildCommand: pip install --no-cache-dir -e .
     startCommand: python -m uvicorn cookbook.app:app --host 0.0.0.0 --port $PORT --no-proxy-headers
     healthCheckPath: /login
