@@ -12,6 +12,9 @@ _NEXT = re.compile(
     r"|continue|go on|go ahead|ready|i(?:'m| am) ready|done|and then|then what|proceed)$", re.I)
 _PREVIOUS = re.compile(r"^(?:go back|back|previous(?: step)?|last step|the step before|go to the previous(?: step)?)$", re.I)
 _REPEAT = re.compile(r"^(?:repeat(?: that| it| the step)?|say (?:that|it) again|again|once more|pardon|what(?: did you say)?|come again)$", re.I)
+_ANOTHER = re.compile(
+    r"^(?:(?:search|show(?: me)?|find|try|choose|pick)(?: for)? )?(?:an?other|a different|a new|some other|any other|other) (?:recipe|dish)$", re.I)
+_CLOSE = re.compile(r"^(?:close(?: (?:the )?app)?|exit|quit|stop cooking|good ?bye|bye(?: bye)?)$", re.I)
 _MAKE = re.compile(r"\b(make|makes|cook|cooking|prepare|recipe|teach|show me|want|let'?s|start)\b", re.I)
 _START = re.compile(
     r"\b(?:recipe|teach me|show me|let'?s|how (?:do|can|would|should) (?:i|you|we) (?:make|cook|prepare)|how to (?:make|cook|prepare)"
@@ -32,6 +35,15 @@ def _command(pattern: re.Pattern, text: str) -> bool:
         return False
     words = " ".join(re.sub(r"[.,!?]", " ", text).split())
     return bool(pattern.match(words) or pattern.match(_POLITE_END.sub("", _POLITE_START.sub("", words))))
+
+
+def leaving(text: str) -> str | None:
+    """Does she want to leave this recipe? "another" (pick a new one), "close" (finish) or None."""
+    if _command(_ANOTHER, text):
+        return "another"
+    if _command(_CLOSE, text):
+        return "close"
+    return None
 
 
 CLASSIFY_SYSTEM = (

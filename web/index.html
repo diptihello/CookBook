@@ -36,6 +36,8 @@
   .unknown { border-style:dashed; color:var(--muted); }
   .quick { display:flex; gap:8px; padding:8px 16px 0; }
   .quick button { flex:1; padding-left:6px; padding-right:6px; }
+  #idle { display:flex; flex-wrap:wrap; gap:8px; padding:8px 16px 0; }
+  #idle button { flex:1; }
   button { font:inherit; padding:10px 16px; min-height:44px; border-radius:14px; border:1px solid var(--line); background:var(--card); color:var(--ink); box-shadow:var(--shadow); cursor:pointer; }
   button.primary { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
   button:disabled { opacity:.55; cursor:default; }
@@ -73,6 +75,11 @@
     </div>
   </section>
 </main>
+<div id="idle" hidden>
+  <button type="button" class="primary" data-say="repeat">Continue</button>
+  <button type="button" data-say="another recipe">Another recipe</button>
+  <button type="button" data-say="close">Close</button>
+</div>
 <button type="button" class="primary" id="mic">Tap to talk</button>
 <div class="quick">
   <button type="button" class="primary" id="pause" hidden>Pause</button>
@@ -162,7 +169,10 @@
 
   function readPieces() {
     if (paused) { return; }
-    if (!pieces.length) { scheduleNext(GAP_MS); return; }
+    if (!pieces.length) {
+      if (autoplay) { scheduleNext(GAP_MS); } else { waitForHer(); }
+      return;
+    }
     const mine = reading;
     const text = pieces[0];
     const done = () => {
@@ -182,7 +192,51 @@
     synth.speak(current);
   }
 
+  // ---- Nothing for two minutes while cooking: ask what she wants to do ----
+  const IDLE_MS = 120000;
+  const IDLE_TEXT = "Are you still there? You can continue, search another recipe, or close.";
+  const idle = document.getElementById("idle");
+  let cooking = false;  // a recipe is on the go
+  let idleTimer = null;
+
+  function stopIdle() {
+    clearTimeout(idleTimer);
+    idle.hidden = true;
+  }
+
+  // Count from the last thing that happened. Ask only once, until she does something.
+  function waitForHer() {
+    stopIdle();
+    if (cooking) { idleTimer = setTimeout(askIfStillThere, IDLE_MS); }
+  }
+
+  function askIfStillThere() {
+    add(IDLE_TEXT);
+    idle.hidden = false;
+    hush();
+    if (synth) {
+      current = new SpeechSynthesisUtterance(IDLE_TEXT);
+      current.lang = "en-IN";
+      synth.speak(current);
+    }
+  }
+
+  // Back to the first screen, after "another recipe" or "close".
+  function startAgain(text) {
+    cooking = false;
+    stopIdle();
+    log.querySelectorAll(".msg").forEach((m) => m.remove());
+    document.body.classList.remove("chatting");
+    status.textContent = text;
+    if (synth) {
+      current = new SpeechSynthesisUtterance(text);
+      current.lang = "en-IN";
+      synth.speak(current);
+    }
+  }
+
   function stopAutoplay() {
+    stopIdle();
     turn += 1;
     clearTimeout(timer);
     hush();
@@ -194,12 +248,20 @@
 
   // Show the reply, read it aloud, then move on if the server says there is more.
   function present(data) {
+    if (data.kind === "closed" || data.kind === "new_search") {
+      stopAutoplay();
+      if (data.kind === "closed" && wakeLock) { wakeLock.release().catch(() => {}); }
+      startAgain(data.reply_text);
+      return;
+    }
+    cooking = !!data.recipe;
     add(data.reply_text, data.known ? "" : "unknown");
     showStatus(data);
     autoplay = !!data.auto_next;
     pause.hidden = !autoplay;
     hush();
     if (!synth) {
+      if (!autoplay) { waitForHer(); }
       scheduleNext(Math.max(3000, data.reply_text.length * 70));
       return;
     }
@@ -238,7 +300,9 @@
     if (paused) {
       clearTimeout(timer);
       hush();  // pausing speech is unreliable on phones; Resume repeats the current sentence
+      waitForHer();
     } else if (pieces.length) {
+      stopIdle();
       readPieces();
     } else if (!waiting) {
       scheduleNext(0);
@@ -269,6 +333,7 @@
     input.value = "";
     say(text);
   });
+  input.addEventListener("input", () => { if (!idle.hidden || idleTimer) { waitForHer(); } });
   document.querySelectorAll("[data-say]").forEach((button) => {
     button.addEventListener("click", () => say(button.dataset.say));
   });

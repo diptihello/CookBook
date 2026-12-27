@@ -4,22 +4,25 @@ from dataclasses import dataclass
 
 from cookbook.config import UNKNOWN_MESSAGES
 from cookbook.ingest.chunk import chunk_recipe
-from cookbook.intent import classify
+from cookbook.intent import classify, leaving
 from cookbook.llm import LLMClient, LLMError
-from cookbook.rag.answer import answer
+from cookbook.rag.answer import answer, general_answer
 from cookbook.rag.find import choose_recipe, display_names, find_recipe_candidates, names_in_text
 from cookbook.rag.retrieve import retrieve
 from cookbook.session import SessionStore, navigate
 
 DIDNT_CATCH = "Sorry, I didn't catch that. Please say it again."
 TROUBLE = "Sorry, I'm having trouble right now. Please try again in a moment."
+GOODBYE = "Goodbye. Tap a dish when you want to cook again."
+# What speech-to-text has written when she said just "rice".
+MISHEARD_RICE = {"raiz", "rise", "3"}
 
 
 @dataclass
 class Reply:
     text: str
     known: bool = True
-    kind: str = "answer"  # answer | navigate | ask_which | not_found | repeat_request
+    kind: str = "answer"  # answer | general | new_search | closed | navigate | ask_which | not_found | repeat_request
     recipe: str | None = None  # current dish title, for the screen
     stage: str | None = None
     step: int = 0
@@ -48,6 +51,13 @@ class Assistant:
         if not text:
             return Reply(DIDNT_CATCH, kind="repeat_request", **self._where(session_id))
 
+        wish = leaving(text)
+        if wish:
+            self.sessions.forget(session_id)
+            if wish == "close":
+                return Reply(GOODBYE, kind="closed")
+            return Reply("Which recipe would you like? I can help with: " + self._dishes() + ".", kind="new_search")
+
         session = self.sessions.get(session_id)
 
         if session.pending_candidates:
@@ -55,6 +65,10 @@ class Assistant:
             if chosen is None:
                 return Reply(self._which(session.pending_candidates), kind="ask_which", **self._where(session_id))
             return self._start(session_id, chosen)
+
+        # Only as the opening request: mid-recipe these words may mean something else.
+        if session.recipe_id is None and text.strip(" .,!?").lower() in MISHEARD_RICE:
+            text = "rice"
 
         current = self.store.get_recipe(session.recipe_id) if session.recipe_id else None
         stored = {rid for rid, _ in self.store.list_titles()}
@@ -78,6 +92,10 @@ class Assistant:
             return self._start(session_id, candidates[0][0])
 
         result = self._answer_question(text, session.recipe_id, lang)
+        if not result.known:
+            general = general_answer(text, self._recipe_text(session.recipe_id), lang, self.llm)
+            if general.known:
+                return Reply(general.text, kind="general", **self._where(session_id))
         if not result.known and session.recipe_id is None and not named:
             # Maybe she was asking for a dish loosely ("how do I make dal?"): offer matching recipes.
             # Not when she named a dish: then she asked about it, and "I don't know" is the honest reply.
@@ -99,6 +117,10 @@ class Assistant:
             if result.known:
                 return result
         return answer(text, retrieve(self.store, text), lang, self.llm)
+
+    def _recipe_text(self, recipe_id: str | None) -> str:
+        recipe = self.store.get_recipe(recipe_id) if recipe_id else None
+        return "\n".join(c.text for c in chunk_recipe(recipe) if c.kind != "overview") if recipe else ""
 
     def _start(self, session_id: str, recipe_id: str) -> Reply:
         session = self.sessions.get(session_id)
@@ -125,6 +147,9 @@ class Assistant:
         return "Which one do you mean: " + ", ".join(names[:-1]) + (" or " if len(names) > 1 else "") + names[-1] + "?"
 
     def _not_found(self) -> str:
+        return UNKNOWN_MESSAGES["en"] + " I can help with: " + self._dishes() + "."
+
+    def _dishes(self) -> str:
         names = display_names()
         have = sorted({names[rid] for rid, _ in self.store.list_titles() if rid in names})
-        return UNKNOWN_MESSAGES["en"] + " I can help with: " + ", ".join(have or sorted(set(names.values()))) + "."
+        return ", ".join(have or sorted(set(names.values())))

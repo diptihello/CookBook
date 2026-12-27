@@ -26,6 +26,9 @@ class SessionStore:
     def get(self, session_id: str) -> Session:
         return self._sessions.setdefault(session_id, Session())
 
+    def forget(self, session_id: str) -> None:
+        self._sessions.pop(session_id, None)
+
 
 @dataclass
 class NavResult:

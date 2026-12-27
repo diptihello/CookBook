@@ -164,3 +164,79 @@ def test_only_recipe_parts_continue_on_their_own(store):
     assert a.handle("s", "").auto_next is False  # did not catch that
     assert a.handle("s", "next").auto_next is False  # the only ingredient part: wait before cooking
     assert a.handle("s", "next").auto_next is False  # step 1
+
+
+PADDLE = "A rice paddle is a flat spoon for serving rice."
+
+
+def test_general_cooking_question_is_answered_and_labelled(store):
+    a = Assistant(store, ScriptedLLM(unknown=True, general=PADDLE))
+    r = a.handle("s", "what is a ladle")
+    assert r.known is True and r.kind == "general"
+    assert r.text == "This isn't from your recipes. " + PADDLE
+
+
+def test_general_question_knows_the_current_recipe_and_keeps_the_place(store):
+    llm = ScriptedLLM(classify="FIND", general=PADDLE)
+    a = Assistant(store, llm)
+    a.handle("s", "gajar halwa")
+    a.handle("s", "next")  # ingredients
+    a.handle("s", "next")  # step 1
+    llm.classify_reply, llm.unknown = "QUESTION", True
+    r = a.handle("s", "what is a grater")
+    assert r.kind == "general" and (r.recipe, r.stage, r.step) == ("Gajar Halwa", "steps", 1)
+    assert r.auto_next is False
+    assert "Grate carrot." in llm.general_asked[-1] and "what is a grater" in llm.general_asked[-1]
+    assert a.handle("s", "next").text.startswith("Step 2")
+
+
+def test_general_question_about_an_item_is_not_turned_into_a_choice_of_dishes(store):
+    r = Assistant(store, ScriptedLLM(unknown=True, general=PADDLE)).handle("s", "what is dal boil")
+    assert r.kind == "general"
+
+
+def test_recipe_answer_wins_over_general_knowledge(store):
+    llm = ScriptedLLM(general=PADDLE)
+    r = Assistant(store, llm).handle("s", "sugar amount")
+    assert r.kind == "answer" and r.text == "It says so." and not llm.general_asked
+
+
+def test_general_reply_of_unknown_or_nothing_stays_dont_know(store):
+    for reply in ("UNKNOWN", "unknown.", "   "):
+        r = Assistant(store, ScriptedLLM(unknown=True, general=reply)).handle("s", "what is the weather today")
+        assert r.known is False and r.text == UNKNOWN_MESSAGES["en"]
+
+
+def test_another_recipe_leaves_the_current_one_and_asks_which(store):
+    a = Assistant(store, ScriptedLLM(classify="FIND"))
+    for words in ("another recipe", "search another recipe please", "show me a different dish"):
+        a.handle("s", "dal tadka")
+        r = a.handle("s", words)
+        assert r.kind == "new_search" and r.recipe is None and r.auto_next is False
+        assert "Which recipe" in r.text and "Jeera Rice" in r.text
+        assert a.handle("s", "next").known is False  # nothing is being cooked now
+
+
+def test_close_ends_the_cooking_session(store):
+    a = Assistant(store, ScriptedLLM(classify="FIND"))
+    for words in ("close", "Close the app.", "exit", "goodbye"):
+        a.handle("s", "dal tadka")
+        r = a.handle("s", words)
+        assert r.kind == "closed" and r.recipe is None and r.text.startswith("Goodbye")
+        assert a.handle("s", "next").known is False
+
+
+def test_rice_misheard_by_voice_still_starts_rice(store):
+    for heard in ("Raiz", "Raiz.", "3", "3.", "Rise."):
+        r = Assistant(store, ScriptedLLM()).handle(heard, heard)
+        assert (r.kind, r.recipe) == ("navigate", "Rice"), heard
+
+
+def test_a_bare_3_still_means_something_else_in_the_middle_of_things(store):
+    llm = ScriptedLLM(classify="FIND", unknown=True)
+    a = Assistant(store, llm)
+    a.handle("s", "dal tadka")
+    llm.classify_reply = "QUESTION"
+    assert a.handle("s", "3").recipe == "Dal Tadka"  # cooking: stays where it is
+    a.handle("t", "jeera rice and dal tadka")
+    assert a.handle("t", "3").recipe != "Rice"  # answering "which one?"

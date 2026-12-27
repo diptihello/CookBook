@@ -50,9 +50,11 @@ class FakeStore:
 class ScriptedLLM:
     """Routes by prompt: classification, recipe choice, or grounded answer."""
 
-    def __init__(self, classify="QUESTION", choose="NONE", answer_text="It says so.", unknown=False, verify="ALL"):
+    def __init__(self, classify="QUESTION", choose="NONE", answer_text="It says so.", unknown=False, verify="ALL",
+                 general="UNKNOWN"):
         self.classify_reply, self.choose_reply, self.verify_reply = classify, choose, verify
         self.answer_text, self.unknown = answer_text, unknown
+        self.general_reply, self.general_asked = general, []
         self.calls = []
 
     def complete(self, system, user):
@@ -65,6 +67,9 @@ class ScriptedLLM:
             if self.verify_reply == "ALL":  # confirm every numbered dish in the menu
                 return ", ".join(re.findall(r"^(\d+)\.", user, re.M))
             return self.verify_reply
+        if system.startswith("You are a kitchen helper"):
+            self.general_asked.append(user)
+            return self.general_reply
         if self.unknown:
             return "UNKNOWN"
         ids = re.findall(r"^\[([^\]]+)\]", user, re.M)

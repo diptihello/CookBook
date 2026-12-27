@@ -20,6 +20,14 @@ Otherwise reply with a single JSON object and nothing else:
 Every answer must list at least one chunk id from the context."""
 
 
+GENERAL_PROMPT = """You are a kitchen helper for someone who does not know cooking. The recipes are Indian home cooking, so explain words in that sense (for example, tempering means a tadka).
+Answer general questions about food and the kitchen from your own knowledge: what a tool, ingredient or cooking word is, what it is used for, or how a basic technique is done. This includes anything mentioned in the current recipe, if one is given.
+Reply with exactly UNKNOWN if the question is about anything else, asks how to make a dish, asks for the amounts, times, steps, calories or health effects of a particular dish, asks for medical or allergy advice, or asks whether one ingredient or method can replace another.
+Otherwise reply with the spoken answer only: plain text, at most three short sentences, in {language}."""
+
+GENERAL_LABEL = "This isn't from your recipes. "
+
+
 @dataclass
 class Answer:
     text: str
@@ -67,3 +75,13 @@ def _parse(raw: str) -> tuple[str, list[str]] | None:
     if text.strip().upper().startswith("UNKNOWN"):
         return None
     return text.strip(), ids
+
+
+def general_answer(question_en: str, recipe_text: str, lang: str, llm: LLMClient) -> Answer:
+    """For questions the recipes cannot answer, such as "what is a rice paddle?". Clearly labelled."""
+    context = f"Current recipe:\n{recipe_text}\n\n" if recipe_text else ""
+    system = GENERAL_PROMPT.format(language=LANGUAGE_NAMES.get(lang, "English"))
+    text = llm.complete(system, f"{context}Question: {question_en}").strip()
+    if not text or text.upper().startswith("UNKNOWN"):
+        return _unknown(lang)
+    return Answer(GENERAL_LABEL + text, [], True)
