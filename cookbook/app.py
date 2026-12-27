@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from cookbook import auth
 from cookbook.assistant import Assistant
+from cookbook.config import EXHAUSTED_MESSAGE
 from cookbook.voice import Voice, VoiceError
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -176,8 +177,9 @@ def create_app(assistant: Assistant, voice: Voice | None = None, access_code: st
         if audio:
             try:
                 transcript = await voice.transcribe(audio, _audio_filename(request.headers.get("content-type")), lang)
-            except VoiceError:
-                return AskResponse(reply_text=VOICE_TROUBLE, known=False, kind="error")
+            except VoiceError as exc:
+                trouble = EXHAUSTED_MESSAGE if "(429)" in str(exc) else VOICE_TROUBLE
+                return AskResponse(reply_text=trouble, known=False, kind="error")
         reply = await run_in_threadpool(assistant.handle, session_id, transcript, lang)
         return AskResponse(reply_text=reply.text, known=reply.known, kind=reply.kind, recipe=reply.recipe,
                            stage=reply.stage, step=reply.step, auto_next=reply.auto_next,

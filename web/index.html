@@ -18,7 +18,7 @@
   }
   * { box-sizing: border-box; }
   [hidden] { display:none !important; }
-  body { margin:0 auto; max-width:640px; background:var(--bg); color:var(--ink); font:18px/1.45 system-ui, sans-serif; display:flex; flex-direction:column; height:100dvh; }
+  body { margin:0 auto; max-width:880px; background:var(--bg); color:var(--ink); font:18px/1.45 system-ui, sans-serif; display:flex; flex-direction:column; height:100dvh; }
   header { display:flex; align-items:center; gap:12px; padding:10px 16px; border-bottom:1px solid var(--line); }
   header img { width:68px; height:auto; flex:none; border-radius:10px; }
   header h1 { margin:0; font-size:21px; color:var(--accent); }
@@ -27,8 +27,21 @@
   #welcome { display:flex; flex-direction:column; align-items:center; gap:10px; text-align:center; }
   #welcome img { width:100%; max-width:420px; height:auto; }
   #welcome h2 { margin:4px 0 0; font-size:22px; }
-  .dishes { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; }
-  .dishes button { font-size:16px; padding:8px 14px; border-radius:999px; }
+  /* The dishes: bubbles in a column on the left, on every screen. */
+  #content { flex:1; min-height:0; display:flex; }
+  #chat { flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; }
+  #menu { flex:none; width:190px; overflow-y:auto; padding:12px; border-right:1px solid var(--line); }
+  #menu h2 { margin:0 0 10px; font-size:15px; color:var(--muted); text-align:center; }
+  .dishes { display:flex; flex-direction:column; gap:10px; }
+  .dishes button { flex:none; font-size:16px; line-height:1.2; padding:10px 8px; min-height:48px; border-radius:999px; background:var(--me); border-color:var(--me); }
+  .dishes button:active { background:var(--accent); color:var(--accent-ink); }
+  @media (max-width: 599px) {
+    #menu { width:112px; padding:10px 8px; }
+    .dishes button { font-size:14px; }
+    #mic, .quick, #idle, form { padding-left:8px; padding-right:8px; }
+    #mic { margin-left:8px; margin-right:8px; }
+    #log { padding:10px 8px; }
+  }
   body.chatting #welcome { display:none; }
   body:not(.chatting) header img { display:none; }
   .msg { max-width:88%; padding:11px 15px; border-radius:18px 18px 18px 4px; background:var(--card); border:1px solid var(--line); box-shadow:var(--shadow); white-space:pre-wrap; }
@@ -54,25 +67,30 @@
   <img src="/static/cook.svg" alt="">
   <div>
     <h1>My CookBook</h1>
-    <div id="status" aria-live="polite">Ask for a recipe, or pick a dish below</div>
+    <div id="status" aria-live="polite">Ask for a recipe, or pick a dish</div>
   </div>
 </header>
+<div id="content">
+<nav id="menu" aria-label="Dishes you can cook">
+  <h2>You can cook</h2>
+  <div class="dishes">
+    <button type="button" data-dish="Dal Tadka">Dal Tadka</button>
+    <button type="button" data-dish="Tur Dal Fry">Tur Dal Fry</button>
+    <button type="button" data-dish="Jeera Rice">Jeera Rice</button>
+    <button type="button" data-dish="Rice">Rice</button>
+    <button type="button" data-dish="Aloo Sabji">Aloo Sabji</button>
+    <button type="button" data-dish="Bhindi Sabji">Bhindi Sabji</button>
+    <button type="button" data-dish="Aloo Paratha">Aloo Paratha</button>
+    <button type="button" data-dish="Paneer Paratha">Paneer Paratha</button>
+    <button type="button" data-dish="Gajar Halwa">Gajar Halwa</button>
+    <button type="button" data-dish="Shankarpali">Shankarpali</button>
+  </div>
+</nav>
+<div id="chat">
 <main id="log" aria-live="polite">
   <section id="welcome">
     <img src="/static/cook.svg" alt="A woman stirring a pot while on the phone and working on her laptop">
     <h2>What shall we cook?</h2>
-    <div class="dishes">
-      <button type="button" data-dish="Dal Tadka">Dal Tadka</button>
-      <button type="button" data-dish="Tur Dal Fry">Tur Dal Fry</button>
-      <button type="button" data-dish="Jeera Rice">Jeera Rice</button>
-      <button type="button" data-dish="Rice">Rice</button>
-      <button type="button" data-dish="Aloo Sabji">Aloo Sabji</button>
-      <button type="button" data-dish="Bhindi Sabji">Bhindi Sabji</button>
-      <button type="button" data-dish="Aloo Paratha">Aloo Paratha</button>
-      <button type="button" data-dish="Paneer Paratha">Paneer Paratha</button>
-      <button type="button" data-dish="Gajar Halwa">Gajar Halwa</button>
-      <button type="button" data-dish="Shankarpali">Shankarpali</button>
-    </div>
   </section>
 </main>
 <div id="idle" hidden>
@@ -88,9 +106,11 @@
   <button type="button" data-say="previous">Previous</button>
 </div>
 <form id="form">
-  <input id="text" autocomplete="off" placeholder="Type your question" aria-label="Your question">
+  <input id="text" autocomplete="off" placeholder="Ask here" aria-label="Your question">
   <button class="primary" id="send" type="submit">Send</button>
 </form>
+</div>
+</div>
 <script>
   const log = document.getElementById("log");
   const status = document.getElementById("status");

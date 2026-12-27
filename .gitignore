@@ -5,3 +5,4 @@ __pycache__/
 .pytest_cache/
 server.log
 *.egg-info/
+data/eval_progress.json

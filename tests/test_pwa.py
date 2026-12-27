@@ -64,3 +64,12 @@ def test_page_reads_replies_with_the_browser_voice_not_the_server():
     page = (WEB / "index.html").read_text(encoding="utf-8")
     assert "speechSynthesis" in page and "speak=false" in page
     assert "speak: true" not in page and "audio_b64" not in page
+
+
+def test_dish_list_stays_on_screen_during_a_conversation():
+    from cookbook.ingest.targets import TARGET_RECIPES
+    page = (WEB / "index.html").read_text(encoding="utf-8")
+    menu = page[page.index('<nav id="menu"'):page.index("</nav>")]
+    for target in TARGET_RECIPES:  # in the menu, not in the welcome screen that chatting hides
+        assert f'data-dish="{target.name}"' in menu
+        assert page.count(f'data-dish="{target.name}"') == 1

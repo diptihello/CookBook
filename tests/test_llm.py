@@ -54,3 +54,22 @@ def test_rate_limit_gives_up_after_retries():
                   client=_client(lambda r: httpx.Response(429, text="no")))
     with pytest.raises(LLMError):
         llm.complete("s", "u")
+
+
+def test_used_up_limit_is_told_apart_from_other_trouble():
+    from cookbook.llm import LLMRateLimited
+
+    for status, limited in ((429, True), (500, False)):
+        llm = GroqLLM(api_key="k", max_retries=0, client=_client(lambda r: httpx.Response(status, text="no")))
+        with pytest.raises(LLMError) as caught:
+            llm.complete("s", "u")
+        assert isinstance(caught.value, LLMRateLimited) is limited
+
+
+def test_daily_limit_is_not_retried():
+    waits = []
+    llm = GroqLLM(api_key="k", sleep=waits.append, client=_client(
+        lambda r: httpx.Response(429, text="Rate limit reached on requests per day (RPD): Limit 100")))
+    with pytest.raises(LLMError):
+        llm.complete("s", "u")
+    assert waits == []

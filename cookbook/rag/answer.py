@@ -82,6 +82,7 @@ def general_answer(question_en: str, recipe_text: str, lang: str, llm: LLMClient
     context = f"Current recipe:\n{recipe_text}\n\n" if recipe_text else ""
     system = GENERAL_PROMPT.format(language=LANGUAGE_NAMES.get(lang, "English"))
     text = llm.complete(system, f"{context}Question: {question_en}").strip()
-    if not text or text.upper().startswith("UNKNOWN"):
+    # Only plain speech is read aloud: not data, code or a model's "thinking".
+    if not text or text.upper().startswith("UNKNOWN") or text.startswith(("{", "[", "<", "```")):
         return _unknown(lang)
     return Answer(GENERAL_LABEL + text, [], True)

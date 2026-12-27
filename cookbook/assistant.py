@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
-from cookbook.config import UNKNOWN_MESSAGES
+from cookbook.config import EXHAUSTED_MESSAGE, UNKNOWN_MESSAGES
 from cookbook.ingest.chunk import chunk_recipe
 from cookbook.intent import classify, leaving
-from cookbook.llm import LLMClient, LLMError
+from cookbook.llm import LLMClient, LLMError, LLMRateLimited
 from cookbook.rag.answer import answer, general_answer
 from cookbook.rag.find import choose_recipe, display_names, find_recipe_candidates, names_in_text
 from cookbook.rag.retrieve import retrieve
@@ -14,15 +15,21 @@ from cookbook.session import SessionStore, navigate
 DIDNT_CATCH = "Sorry, I didn't catch that. Please say it again."
 TROUBLE = "Sorry, I'm having trouble right now. Please try again in a moment."
 GOODBYE = "Goodbye. Tap a dish when you want to cook again."
+WAITING = "Okay, I'll wait. Say next or repeat when you are ready."
 # What speech-to-text has written when she said just "rice".
 MISHEARD_RICE = {"raiz", "rise", "3"}
+
+# Ways speech-to-text writes "aloo sabji". Kept out of the dish aliases, which are sent to the
+# recogniser as spelling hints and would teach it these spellings.
+_MISHEARD_ALOO_SABJI = re.compile(
+    r"\b(?:a lusabji|lusabji|(?:aaloo|aloo|alu|allu|a loo)[ ,]+(?:sabji|sabzi|subji|subzi|suopzi))\b", re.I)
 
 
 @dataclass
 class Reply:
     text: str
     known: bool = True
-    kind: str = "answer"  # answer | general | new_search | closed | navigate | ask_which | not_found | repeat_request
+    kind: str = "answer"  # answer | general | new_search | closed | paused | navigate | ask_which | not_found | repeat_request
     recipe: str | None = None  # current dish title, for the screen
     stage: str | None = None
     step: int = 0
@@ -43,15 +50,19 @@ class Assistant:
     def handle(self, session_id: str, text: str, lang: str = "en") -> Reply:
         try:
             return self._handle(session_id, text, lang)
+        except LLMRateLimited:
+            return Reply(EXHAUSTED_MESSAGE, known=False, kind="error", **self._where(session_id))
         except LLMError:
             return Reply(TROUBLE, known=False, kind="error", **self._where(session_id))
 
     def _handle(self, session_id: str, text: str, lang: str) -> Reply:
-        text = (text or "").strip()
-        if not text:
+        text = _MISHEARD_ALOO_SABJI.sub("aloo sabji", (text or "").strip())
+        if not any(ch.isalnum() for ch in text):  # silence, or only punctuation
             return Reply(DIDNT_CATCH, kind="repeat_request", **self._where(session_id))
 
         wish = leaving(text)
+        if wish == "wait":  # nothing moves on until she speaks again; her place is kept
+            return Reply(WAITING, kind="paused", **self._where(session_id))
         if wish:
             self.sessions.forget(session_id)
             if wish == "close":

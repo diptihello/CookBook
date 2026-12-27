@@ -142,3 +142,14 @@ def test_ask_can_skip_server_speech_so_the_browser_reads_instead(store):
 
 def test_chat_rejects_oversized_text(store):
     assert _client(store).post("/chat", json={"session_id": "s", "text": "a" * 2001}).status_code == 422
+
+
+def test_ask_when_the_voice_limit_is_used_up_asks_for_a_break(store):
+    from cookbook.voice import VoiceError
+
+    class Exhausted(FakeVoice):
+        async def transcribe(self, audio, filename, lang):
+            raise VoiceError("Speech-to-text failed (429): rate limit reached")
+
+    body = _voice_client(store, Exhausted()).post("/ask?session_id=s", content=b"x").json()
+    assert body["reply_text"] == "Can I take a break? I am exhausted right now."

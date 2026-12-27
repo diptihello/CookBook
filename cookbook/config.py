@@ -4,6 +4,8 @@ UNKNOWN_MESSAGES: dict[str, str] = {
     "mr": "मला माहीत नाही, हे माझ्या रेसिपीमध्ये नाही.",
 }
 
+EXHAUSTED_MESSAGE = "Can I take a break? I am exhausted right now."
+
 # Minimum similarity (0 to 1) for a retrieved chunk to count. Tuned in Phase 6.
 MIN_SCORE: float = 0.40  # tuned in Phase 6: non-cooking questions score <= 0.31, real recipe questions >= 0.58
 

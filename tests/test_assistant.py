@@ -240,3 +240,25 @@ def test_a_bare_3_still_means_something_else_in_the_middle_of_things(store):
     assert a.handle("s", "3").recipe == "Dal Tadka"  # cooking: stays where it is
     a.handle("t", "jeera rice and dal tadka")
     assert a.handle("t", "3").recipe != "Rice"  # answering "which one?"
+
+
+def test_used_up_limit_asks_for_a_break(store):
+    from cookbook.llm import LLMRateLimited
+
+    class Exhausted:
+        def complete(self, system, user):
+            raise LLMRateLimited("429")
+
+    r = Assistant(store, Exhausted()).handle("s", "how much salt do I need")
+    assert r.text == "Can I take a break? I am exhausted right now."
+    assert r.kind == "error" and r.known is False and r.auto_next is False
+
+
+def test_aloo_sabji_misheard_by_voice_is_still_found(recipes):
+    from tests.conftest import FakeStore, make_recipe
+
+    store = FakeStore(recipes + [make_recipe("Aloo Sabji", ["2 potatoes"], ["Chop.", "Fry."])])
+    for heard in ("How do I make a lusabji?", "Lusabji", "how to make alu sabji", "Aaloo subzi",
+                  "Aloo, suopzi.", "a loo sabji", "Allu Subji"):
+        r = Assistant(store, ScriptedLLM(classify="FIND")).handle("s", heard)
+        assert (r.kind, r.recipe) == ("navigate", "Aloo Sabji"), heard

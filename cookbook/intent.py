@@ -14,7 +14,9 @@ _PREVIOUS = re.compile(r"^(?:go back|back|previous(?: step)?|last step|the step 
 _REPEAT = re.compile(r"^(?:repeat(?: that| it| the step)?|say (?:that|it) again|again|once more|pardon|what(?: did you say)?|come again)$", re.I)
 _ANOTHER = re.compile(
     r"^(?:(?:search|show(?: me)?|find|try|choose|pick)(?: for)? )?(?:an?other|a different|a new|some other|any other|other) (?:recipe|dish)$", re.I)
-_CLOSE = re.compile(r"^(?:close(?: (?:the )?app)?|exit|quit|stop cooking|good ?bye|bye(?: bye)?)$", re.I)
+_CLOSE = re.compile(
+    r"^(?:(?:i (?:want|would like) to |i'd like to )?(?:close|stop|exit|quit)(?: (?:the )?app)?|stop cooking|good ?bye|bye(?: bye)?)$", re.I)
+_WAIT = re.compile(r"^(?:wait|hold on|pause)(?: (?:a )?(?:minute|moment|second|bit))?$", re.I)
 _MAKE = re.compile(r"\b(make|makes|cook|cooking|prepare|recipe|teach|show me|want|let'?s|start)\b", re.I)
 _START = re.compile(
     r"\b(?:recipe|teach me|show me|let'?s|how (?:do|can|would|should) (?:i|you|we) (?:make|cook|prepare)|how to (?:make|cook|prepare)"
@@ -38,11 +40,13 @@ def _command(pattern: re.Pattern, text: str) -> bool:
 
 
 def leaving(text: str) -> str | None:
-    """Does she want to leave this recipe? "another" (pick a new one), "close" (finish) or None."""
+    """Does she want to leave this recipe? "another" (pick a new one), "close" (finish), "wait" (stop for now) or None."""
     if _command(_ANOTHER, text):
         return "another"
     if _command(_CLOSE, text):
         return "close"
+    if _command(_WAIT, text):
+        return "wait"
     return None
 
 

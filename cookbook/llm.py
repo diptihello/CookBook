@@ -19,6 +19,10 @@ class LLMError(RuntimeError):
     pass
 
 
+class LLMRateLimited(LLMError):
+    """The allowance is used up (HTTP 429)."""
+
+
 class GroqLLM:
     """Chat completion through Groq's OpenAI-style API. Temperature 0 for steady answers."""
 
@@ -48,10 +52,12 @@ class GroqLLM:
                     GROQ_URL, headers={"Authorization": f"Bearer {self.api_key}"}, json=payload)
             except httpx.HTTPError as exc:
                 raise LLMError(f"Could not reach Groq: {exc}") from exc
-            if response.status_code == 429 and attempt < self.max_retries:
+            if response.status_code == 429 and attempt < self.max_retries and "per day" not in response.text:
                 self._sleep(_retry_delay(response, attempt))  # free tier: wait and try again
                 continue
             break
+        if response.status_code == 429:
+            raise LLMRateLimited(f"Groq returned 429: {response.text[:200]}")
         if response.status_code >= 400:
             raise LLMError(f"Groq returned {response.status_code}: {response.text[:200]}")
         try:
